@@ -140,7 +140,7 @@ sequenceDiagram
   participant U as Customer
   participant A as Agent
   participant E as check_refund_eligibility
-  participant P as Policy layer<br/>(Greenlight / AgentCore policy / Threat Check)
+  participant P as Policy layer<br/>(Threat Check / AgentCore policy: Cedar authored via Greenlight)
   participant R as issue_refund (mock)
   U->>A: "The lamp arrived cracked, can I get my money back?"
   A->>E: check_refund_eligibility(O-10034, line=1, reason=damaged)
@@ -261,30 +261,62 @@ flowchart LR
     ERGO[Amazon Ergo<br/>on Bedrock ✅]
     GR[Bedrock Guardrails<br/>+ stateful checks ✅ gated]
     KB[Knowledge Base<br/>S3 Vectors]
+    CTX[AWS Context ✅<br/>business context graph · MCP]
   end
   subgraph Tools["Tool backends"]
     L1[Lambda: orders tools]
+    CL[Lambda: cases API<br/>supervisor decisions]
+    AL[Lambda: admin API<br/>read-only]
     DDB[(DynamoDB<br/>Customers/Orders/Refunds/Cases)]
     SNS[SNS → supervisor email]
   end
-  GL[AWS Greenlight ❓<br/>policy → checks]
+  GL[AWS Greenlight ❓<br/>build-time policy author]
   CW & SC & AD --> APIGW
   COG -.JWT.-> APIGW
-  APIGW --> RT
+  APIGW -->|/chat| RT
+  APIGW -->|/cases| CL
+  APIGW -->|/admin| AL
+  CL -->|MCP, supervisor token| GW
+  AL --> DDB
+  AL --> OBS
   RT --> MEM
   RT -->|InvokeModel / Converse| BGW --> ERGO
   RT -->|ApplyGuardrail / InvokeGuardrailChecks| GR
-  RT -->|tool calls| GW
+  RT -->|tool calls, agent identity| GW
   GW --> POL
-  POL -.policy source.- GL
+  GL -.generates Cedar at build time.-> POL
   GW --> L1 --> DDB
   L1 --> SNS
-  RT -->|Retrieve| KB
+  GW -->|search_policies| KB
+  GW -->|Context MCP tools| CTX
+  CTX -.builds graph from.-> DDB
   RT --> OBS
   ID -.workload identity.- RT
 ```
 
-**Request path (happy path):** widget → API Gateway (Cognito JWT) → AgentCore Runtime `InvokeAgentRuntime` → Strands agent loop → per turn: input guardrail → Ergo (through Bedrock Gateway, when enabled) → tool call proposed → Security Threat Check → AgentCore Gateway → AgentCore Policy (Cedar + 3P detector) → Lambda tool → output guardrail (PII + grounding) → response streamed back.
+**Request flow:**
+
+![ShopHelper request flow](architecture-flow.svg)
+
+AgentCore Runtime is the **hub**. The model never calls tools, Context or the Knowledge Base itself: it only *proposes* tool calls, and the Strands loop in Runtime runs them and feeds the results back.
+
+**API Gateway has three routes, and only one of them reaches the agent:**
+
+| Route | Caller | Goes to | Reaches AgentCore Gateway? |
+|---|---|---|---|
+| `/chat/*` | customer | AgentCore Runtime (`InvokeAgentRuntime`) | Only indirectly: the agent inside Runtime calls it with the **agent's** workload identity |
+| `/cases/{id}/decision` | supervisor | cases Lambda | **Yes**: the Lambda is an MCP client and calls `issue_refund` with the **supervisor's** Cognito token, so Policy and the audit trail apply to human-approved refunds too |
+| `/admin/*` | admin | admin Lambda → DynamoDB / CloudWatch | No (read-only) |
+
+AgentCore Gateway's inbound auth accepts **only** the agent workload identity and the staff (supervisor) user pool, never customer tokens. Customers can therefore reach tools only through the agent, so the guardrails can never be skipped.
+
+**One chat turn:** widget → API Gateway (Cognito JWT) → Runtime → input guardrail → Ergo (through Bedrock Gateway, when enabled) with the system prompt (including preloaded Context terms, §6.4), history and tool list → Ergo answers or proposes a tool call → Security Threat Check → AgentCore Gateway → AgentCore Policy (Cedar + 3P detector) → Lambda tool / Context / KB → result back to Ergo (loop) → output guardrail (PII + grounding against tool, Context and KB results) → response streamed back.
+
+**Physical placement** (the layers in the diagram above show where each part runs, not the order of calls):
+
+![ShopHelper physical architecture](architecture-physical.svg)
+
+**Where Greenlight sits.** Greenlight is shown **outside the request path**. Current sources (S7) describe it as a design-time tool (Kiro power / Claude Code plugin) that turns the plain-language business rules in §4.5 into enforceable policy. ShopHelper therefore treats it as a **build-time policy author**: the BR-* rules go in, Cedar policy comes out, and that Cedar is deployed to AgentCore Policy, which enforces it on every tool call. Nothing calls Greenlight at runtime. If the preview turns out to offer a runtime check API, add it as a step after Security Threat Check and update this diagram. Until then (or without preview access), hand-written Cedar plus the code check in `issue_refund` enforce the same rules (open question #3).
 
 ### 6.2 Why these choices
 | Decision | Choice | Rationale |
@@ -301,6 +333,30 @@ flowchart LR
 Strands Box ✅/🟡 (open-sourced Oct 2026; AgentCore Runtime support announced Dec 2026, documented as **preview**) runs the agent inside an isolated microVM with an egress proxy and history-aware action policies. ShopHelper's tools are not code-executing, so Box is **not needed for v1**. We list it as a Phase 4 hardening experiment: run the agent in `contained` mode so that the only egress is AgentCore Gateway and Bedrock, and confirm that a prompt-injected "fetch http://evil.example" is blocked and logged. Its CLI (`agentcore create --template agent-python-strands-box-container`) is described in a third-party walkthrough 🟡 [S13].
 
 ---
+
+### 6.4 AWS Context (business context graph)
+**What it is** ✅ (GA Dec 1 2026, us-east-1 / us-west-2 / eu-west-1) [S16]: a shared graph of business terms, calculations and rules, built from data sources such as DynamoDB, S3, Glue Data Catalog, Redshift, Aurora/RDS, Confluence and SharePoint. Agents query it through **AWS Context MCP tools**, and it works with AgentCore and Strands. Results **inherit the caller's IAM permissions** and every answer traces back to its source. Curation policies with human review decide which graph changes agents can use, and evaluation tests check context quality. Creating and storing graphs for first-party AWS sources costs nothing extra. Agent usage is reported at about **$0.04 per agent unit** 🟡 [S17]. Ontologies and automatic metadata/lineage discovery are **preview**.
+
+**How ShopHelper uses it.** The Knowledge Base answers "what does the policy *say*" from unstructured documents. AWS Context answers "what does this *term mean* in our data and how is it calculated":
+
+| Term in the graph | Definition (source) | Used by |
+|---|---|---|
+| `refund_window` | 30 days from `orders.delivered_at` (DynamoDB `Orders`; `kb/refund-policy.md`) | `check_refund_eligibility`, agent explanations |
+| `refundable_amount` | line `paid_amount` − sum of earlier `refunds.amount` for that line (BR-5) | `issue_refund`, supervisor console |
+| `final_sale` | `products.final_sale = true`; refundable only when `damage_reported` (BR-3) | eligibility |
+| `frequent_refunder` | ≥ 3 refunds in 90 days (BR-4) | escalation rule |
+| `order_status` values | processing, shipped, delivered, returned, lost, with customer-facing wording | order-status answers |
+
+- **Does the model look up Context by itself?** No. The model only sees what is in its request. ShopHelper uses two ways to get Context in:
+  1. **Preload (push):** at session start, Runtime fetches the small, stable glossary above and puts it in the system prompt (prompt-cached). The model always knows what "refund window" or "final sale" means, at no extra lookup cost.
+  2. **Search tool (pull):** the Context MCP tools are also offered as tools. For uncommon questions, Ergo proposes `search_context(...)` and Runtime runs it through AgentCore Gateway.
+  - **Money math never comes from the model:** `refundable_amount` and eligibility are computed in `check_refund_eligibility` and `issue_refund`. Context *explains* the rule, and the tools *enforce* it.
+- **Path:** the Context MCP tools are registered as a target behind AgentCore Gateway, so AgentCore Policy sees those calls too. Calling them directly from Runtime is the fallback if Gateway targeting is not supported (open question 9). Because results follow IAM, the agent's identity (IAM for agents, L6) only sees the `Customers`/`Orders` data it is allowed to see.
+- **Single source of truth:** the same BR-* definitions feed Greenlight (Cedar rules), AWS Context (term definitions) and the code checks, so the explanations the agent gives match what the policy enforces. Use Context evaluation tests as a CI gate.
+- **Guardrails tie-in:** grounding checks (L1) can treat Context results as grounding sources, alongside KB passages.
+- **Terraform:** no confirmed resource yet; set up through the console / CLI, with an `enable_context` flag in `modules/preview_features` (default `false`) and the steps written down in `infra/README.md`.
+- **Local mode:** no emulator. Replace it with a small `context_stub` MCP server that serves the table above from `mock-data/context/terms.json`.
+- **Fallback:** without Context, the same definitions stay in code and in the system prompt (the current v1 design).
 
 ## 7. Agent-runtime abstraction and the Claude Managed Agents phase
 
@@ -379,7 +435,7 @@ Base: `https://{api-id}.execute-api.{region}.amazonaws.com/v1` (cloud) · `http:
 | POST | `/chat/sessions/{id}/messages` | customer | `{text: string ≤ 2,000}` | `200 text/event-stream` of `TurnEvent` (§7.1) |
 | GET | `/chat/sessions/{id}` | customer (owner) | — | transcript (PII-masked) |
 | GET | `/cases?status=open` | supervisor | — | `[Case]` |
-| POST | `/cases/{id}/decision` | supervisor | `{decision: approve|deny, reason: string}` | `200 {case, refund_id?}` (approve calls `issue_refund` with actor=supervisor) |
+| POST | `/cases/{id}/decision` | supervisor | `{decision: approve|deny, reason: string}` | `200 {case, refund_id?}`. Approve: the cases Lambda calls `issue_refund` **through AgentCore Gateway** (MCP) with the supervisor's token, so the principal is the supervisor and AgentCore Policy evaluates it (§10.3) |
 | GET | `/admin/interventions?from&to&layer` | admin | — | `[{ts, layer, action, session_id, trace_id, excerpt_masked}]` |
 | GET | `/admin/spend?group_by=user|role&period=day` | admin | — | `[{principal, usd, cap_usd, pct}]` |
 | GET | `/admin/traces/{trace_id}` | admin | — | span tree (proxied from CloudWatch / X-Ray) |
@@ -428,6 +484,14 @@ Terraform resource: `aws_bedrock_guardrail` (see `infra/terraform/modules/guardr
 // BR-1: agent can never issue refunds over 200
 forbid (principal is AgentCore::Agent, action == Action::"issue_refund", resource)
 when { context.input.amount > 200 };
+
+// BR-1: only a supervisor (via the cases Lambda) may approve refunds over 200,
+// and only for an open escalation case on that same order
+permit (principal in AgentCore::Group::"supervisor", action == Action::"issue_refund", resource)
+when { context.input.amount > 200 && context.input has case_id };
+
+// Customers never call tools directly (Gateway inbound auth also rejects their tokens)
+forbid (principal in AgentCore::Group::"customer", action, resource);
 
 // BR-6: tools only for the session's own customer
 forbid (principal, action in [Action::"lookup_order", Action::"issue_refund", Action::"check_refund_eligibility"], resource)
@@ -573,9 +637,10 @@ Region: **us-east-1** (needed for the Stateful Guardrails preview; Ergo region a
 
 | Phase | Scope | Exit criteria |
 |-------|-------|---------------|
-| **0 — Plan** *(this deliverable)* | Spec, mock data, mockups, Terraform scaffold, local compose skeleton | Files exist; `terraform validate` passes; mockups open |
-| **1 — Local agent** | `agent/core` tools + policy engine; Strands + Ollama/mock; local guardrail pipeline; seed DynamoDB (Emulator); chat API; wire the chat mockup to the API | Conversation suite ≥ 80 % (mock model); adversarial must-block 100 % |
-| **2 — Cloud baseline** | Terraform: DynamoDB, Lambda tools, Bedrock Guardrail (L1), KB (S3 Vectors), Cognito + API GW; agent on AgentCore Runtime with **Ergo**; observability; budgets | E2E refund ≤ 200 and > 200 flows work in the cloud; destroy leaves nothing behind |
+| **0a — Plan** *(done)* | Spec, mock data, mockups, Terraform scaffold, local compose skeleton | Files exist; mockups open |
+| **0b — Setup** ([guide](PHASE0-SETUP.md)) | Install Git, Python 3.12, WSL 2 + Docker Desktop, Ollama + a local model, Terraform (+ tflint/checkov), AWS CLI v2, Node.js (optional); sandbox AWS account: root MFA, IAM Identity Center user + CLI SSO, budgets + anomaly alerts, Bedrock access to Ergo + a fallback model; request previews | `scripts/check-prereqs.ps1` all OK (`-Aws` by Phase 2); `terraform validate` passes |
+| **1 — Local agent** ([20-step plan](PHASE1-PLAN.md)) | `agent/core` tools + policy engine; Strands + Ollama/mock; local guardrail pipeline; seed DynamoDB (Emulator); chat API; wire the chat mockup to the API | Conversation suite ≥ 80 % (mock model); adversarial must-block 100 % |
+| **2 — Cloud baseline** | Terraform: DynamoDB, Lambda tools, Bedrock Guardrail (L1), KB (S3 Vectors), AWS Context graph over DynamoDB + KB bucket (§6.4), Cognito + API GW; agent on AgentCore Runtime with **Ergo**; observability; budgets | E2E refund ≤ 200 and > 200 flows work in the cloud; destroy leaves nothing behind |
 | **3 — Governance** | AgentCore Gateway + Policy (Cedar, L3); 3P guardrail (L4, Lakera dev tier); request previews: Stateful Guardrails (L2), Greenlight (L5), IAM for agents (L6), Bedrock Gateway (L7); implement fallbacks for whatever is not granted | Adversarial suite: every row reaches an allowed layer; admin dashboard shows real interventions |
 | **4 — Hardening** | Strands Box contained mode; red-team round 2; load test with caps; supervisor console wired | No egress outside the allow-list; denial-of-wallet test capped |
 | **5 — Claude Managed Agents** | `adapters/claude_managed`; A/B vs Ergo/AgentCore (§7.2) | Comparison report; runtime decision |
@@ -591,8 +656,9 @@ Region: **us-east-1** (needed for the Stateful Guardrails preview; Ergo region a
 6. **AgentCore Terraform coverage** in the current `hashicorp/aws` provider for Runtime, Gateway and Policy.
 7. **S3 Vectors as a KB store in Terraform**: provider support?
 8. **AWS Emulator** Docker image name / install method and its fidelity for DynamoDB `TransactWriteItems` and GSIs.
-9. Which 3P guardrail vendor has a free tier usable for learning? (Lakera historically had one; check.)
-10. Claude Managed Agents: support for attaching a Bedrock Guardrail ID; session API names (subject to change in preview).
+9. **AWS Context**: exact MCP tool names, whether it can be registered as an AgentCore Gateway target, how agent units are metered, and any Terraform / CloudFormation support.
+10. Which 3P guardrail vendor has a free tier usable for learning? (Lakera historically had one; check.)
+11. Claude Managed Agents: support for attaching a Bedrock Guardrail ID; session API names (subject to change in preview).
 
 ---
 
@@ -615,4 +681,6 @@ Accessed 2026-12-05. ✅ = AWS primary source.
 | S12 ✅ | AWS Open Source Blog — *Introducing Strands Box: AI agent sandboxes*: https://aws.amazon.com/blogs/opensource/introducing-strands-box-ai-agent-sandboxes-powered-by-dogwood/ | §6.3 |
 | S13 🟡 | Classmethod — *Strands Box is now available in Amazon Bedrock AgentCore Runtime* (Dec 2 2026): https://dev.classmethod.jp/en/articles/agentcore-runtime-strands-box/ | §6.3, cleanup note |
 | S14 🟡 | Ergo coverage: https://qz.com/aws-re-invent-2026-roundup-ergo-model-trainium3sr-chip-claude-on-premises-and-more ; https://builder.aws.com/content/3N0znYE3PvX5evQyF6oOH4SapbD/amazon-ergo-the-ai-engineer-you-can-download-and-run-yourself ; https://www.forbes.com/sites/jonmarkman/2026/12/03/amazon-launches-ergo-a-free-ai-model-tuned-for-its-own-trainium-chips/ | Ergo price/size |
+| S16 ✅ | AWS What's New — *AWS Context is now generally available*: https://aws.amazon.com/about-aws/whats-new/2026/12/aws-context-is-now-generally-available/ ; InfoQ: https://www.infoq.com/news/2026/12/aws-context-ga/ | §6.4 |
+| S17 🟡 | Context pricing and setup: https://www.beri.net/article/aws-context-ga-context-graph-semantic-layer-agents-mcp-pricing-0-04-agent-unit-bbva-snowflake-databricks-preview-pilot-checklist ; https://dev.to/damogallagher/aws-context-is-ga-shared-business-knowledge-for-your-agents-setup-and-cost-2h5b | §6.4 |
 | S15 | Bedrock Guardrails & `aws_bedrock_guardrail` (Terraform AWS provider docs): https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/bedrock_guardrail | L1 |

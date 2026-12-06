@@ -7,6 +7,8 @@ A learning project. ShopHelper is a refund and order-status agent for a fictiona
 ## Project layout
 ```
 docs/SPEC.md                    Product + technical spec (start here)
+docs/PHASE0-SETUP.md            Install software + prepare the AWS sandbox account
+docs/PHASE1-PLAN.md             Phase 1 in 20 small, testable steps
 mock-data/                      Fictional customers, orders, products, refunds (JSON + CSV)
   kb/                           Policy / FAQ markdown for the Bedrock Knowledge Base
   adversarial/                  33 attack + control cases with expected guardrail outcome
@@ -22,6 +24,8 @@ scripts/generate_mock_data.py   Regenerates mock-data (deterministic)
 ```
 
 ## Prerequisites (Windows 11 + PowerShell)
+Full step-by-step setup, including the AWS account, budgets, SSO and Bedrock access: **[docs/PHASE0-SETUP.md](docs/PHASE0-SETUP.md)**. Check your machine with `.\scripts\check-prereqs.ps1` (add `-Aws` once the account is ready).
+
 | Tool | Why | Install |
 |------|-----|---------|
 | Git | version control | `winget install Git.Git` |
@@ -85,7 +89,7 @@ terraform destroy
 Stateful Guardrails (gated, us-east-1/us-west-2), Bedrock Gateway (gated), Greenlight (preview), IAM for agents (preview), Strands Box in AgentCore Runtime (preview). Each has a working fallback, so the project runs without any of them. See SPEC §10.1.
 
 ## Roadmap
-Phase 1 local agent → 2 cloud baseline on AgentCore Runtime + Ergo → 3 governance layers → 4 hardening (Strands Box) → 5 Claude Managed Agents A/B. Details: [SPEC §17](docs/SPEC.md#17-phased-roadmap).
+Phase 0 setup ([guide](docs/PHASE0-SETUP.md)) → Phase 1 local agent ([20-step plan](docs/PHASE1-PLAN.md)) → 2 cloud baseline on AgentCore Runtime + Ergo → 3 governance layers → 4 hardening (Strands Box) → 5 Claude Managed Agents A/B. Details: [SPEC §17](docs/SPEC.md#17-phased-roadmap).
 
 ## Data and safety
 All data is fictional. `issue_refund` is a mock that never moves money. Do not put real customer data in this repo.
