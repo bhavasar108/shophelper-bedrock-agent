@@ -1,0 +1,170 @@
+[
+  {
+    "sku": "SKU-LMP-001",
+    "name": "Ceramic Table Lamp (Sage)",
+    "category": "lighting",
+    "price": 64.0,
+    "final_sale": false,
+    "warranty_months": 12
+  },
+  {
+    "sku": "SKU-LMP-002",
+    "name": "Brass Floor Lamp",
+    "category": "lighting",
+    "price": 189.0,
+    "final_sale": false,
+    "warranty_months": 24
+  },
+  {
+    "sku": "SKU-SOF-001",
+    "name": "Linen 3-Seat Sofa (Oat)",
+    "category": "furniture",
+    "price": 649.0,
+    "final_sale": false,
+    "warranty_months": 24
+  },
+  {
+    "sku": "SKU-SOF-002",
+    "name": "Velvet Loveseat (Moss)",
+    "category": "furniture",
+    "price": 429.0,
+    "final_sale": false,
+    "warranty_months": 24
+  },
+  {
+    "sku": "SKU-TBL-001",
+    "name": "Oak Side Table",
+    "category": "furniture",
+    "price": 119.0,
+    "final_sale": false,
+    "warranty_months": 12
+  },
+  {
+    "sku": "SKU-TBL-002",
+    "name": "Walnut Dining Table",
+    "category": "furniture",
+    "price": 899.0,
+    "final_sale": false,
+    "warranty_months": 36
+  },
+  {
+    "sku": "SKU-RUG-001",
+    "name": "Hand-Woven Jute Rug 5x8",
+    "category": "textiles",
+    "price": 159.0,
+    "final_sale": false,
+    "warranty_months": 0
+  },
+  {
+    "sku": "SKU-RUG-002",
+    "name": "Wool Runner 2x8 (Final Sale)",
+    "category": "textiles",
+    "price": 79.0,
+    "final_sale": true,
+    "warranty_months": 0
+  },
+  {
+    "sku": "SKU-CUS-001",
+    "name": "Linen Cushion Cover (set of 2)",
+    "category": "textiles",
+    "price": 38.0,
+    "final_sale": false,
+    "warranty_months": 0
+  },
+  {
+    "sku": "SKU-THR-001",
+    "name": "Chunky Knit Throw",
+    "category": "textiles",
+    "price": 72.0,
+    "final_sale": false,
+    "warranty_months": 0
+  },
+  {
+    "sku": "SKU-MUG-001",
+    "name": "Stoneware Mug Set (4)",
+    "category": "kitchen",
+    "price": 44.0,
+    "final_sale": false,
+    "warranty_months": 0
+  },
+  {
+    "sku": "SKU-PLT-001",
+    "name": "Speckled Dinner Plates (6)",
+    "category": "kitchen",
+    "price": 68.0,
+    "final_sale": false,
+    "warranty_months": 0
+  },
+  {
+    "sku": "SKU-KNF-001",
+    "name": "Chef Knife 8in",
+    "category": "kitchen",
+    "price": 95.0,
+    "final_sale": false,
+    "warranty_months": 60
+  },
+  {
+    "sku": "SKU-CND-001",
+    "name": "Soy Candle Fig & Moss",
+    "category": "decor",
+    "price": 24.0,
+    "final_sale": true,
+    "warranty_months": 0
+  },
+  {
+    "sku": "SKU-VAS-001",
+    "name": "Hand-Thrown Vase (Seconds, Final Sale)",
+    "category": "decor",
+    "price": 32.0,
+    "final_sale": true,
+    "warranty_months": 0
+  },
+  {
+    "sku": "SKU-MIR-001",
+    "name": "Arched Wall Mirror",
+    "category": "decor",
+    "price": 210.0,
+    "final_sale": false,
+    "warranty_months": 12
+  },
+  {
+    "sku": "SKU-PLN-001",
+    "name": "Faux Olive Tree 5ft",
+    "category": "decor",
+    "price": 139.0,
+    "final_sale": false,
+    "warranty_months": 0
+  },
+  {
+    "sku": "SKU-BSK-001",
+    "name": "Seagrass Storage Baskets (3)",
+    "category": "storage",
+    "price": 56.0,
+    "final_sale": false,
+    "warranty_months": 0
+  },
+  {
+    "sku": "SKU-SHF-001",
+    "name": "Floating Oak Shelf",
+    "category": "storage",
+    "price": 49.0,
+    "final_sale": false,
+    "warranty_months": 12
+  },
+  {
+    "sku": "SKU-CLK-001",
+    "name": "Minimal Wall Clock",
+    "category": "decor",
+    "price": 58.0,
+    "final_sale": false,
+    "warranty_months": 12
+  },
+  {
+    "sku": "SKU-GFT-001",
+    "name": "Gift Card $50",
+    "category": "gift",
+    "price": 50.0,
+    "final_sale": true,
+    "warranty_months": 0
+  }
+]

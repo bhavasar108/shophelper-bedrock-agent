@@ -1,0 +1,73 @@
+# ShopHelper local mode. See docs/SPEC.md section 14 and local/README.md.
+#   docker compose --env-file local/.env -f local/docker-compose.yml up -d            # data + UI + traces
+#   ... --profile model up -d       # + Ollama local model
+#   ... --profile emulator up -d    # + AWS Emulator (set AWS_EMULATOR_IMAGE in .env first)
+#   ... --profile localstack up -d  # optional comparison
+#   ... --profile agent up -d       # Phase 1: chat API + agent (agent/ not implemented yet)
+name: shophelper
+
+services:
+  dynamodb-local:
+    image: amazon/dynamodb-local:latest
+    command: ["-jar", "DynamoDBLocal.jar", "-inMemory", "-sharedDb"]
+    ports: ["8000:8000"]
+
+  seed:
+    image: python:3.12-slim
+    depends_on: [dynamodb-local]
+    working_dir: /work
+    volumes:
+      - ../mock-data:/work/mock-data:ro
+      - ./seed:/work/seed:ro
+    environment:
+      AWS_ENDPOINT_URL_DYNAMODB: ${AWS_ENDPOINT_URL_DYNAMODB:-http://dynamodb-local:8000}
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+      AWS_DEFAULT_REGION: us-east-1
+      TABLE_PREFIX: shophelper-dev
+    command: ["sh", "-c", "pip install -q boto3 && python seed/seed.py"]
+    restart: "no"
+
+  ui:
+    image: nginx:alpine
+    ports: ["8081:80"]
+    volumes:
+      - ../ui-mockups:/usr/share/nginx/html:ro
+
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    ports: ["16686:16686", "4317:4317", "4318:4318"]
+
+  aws-emulator:
+    profiles: ["emulator"]
+    # Image name/flags NOT confirmed here: take them from the AWS Emulator user guide and set in .env.
+    image: ${AWS_EMULATOR_IMAGE:?set AWS_EMULATOR_IMAGE in local/.env}
+    ports: ["${AWS_EMULATOR_PORT:-4567}:${AWS_EMULATOR_PORT:-4567}"]
+
+  ollama:
+    profiles: ["model"]
+    image: ollama/ollama:latest
+    ports: ["11434:11434"]
+    volumes: ["ollama:/root/.ollama"]
+
+  localstack:
+    profiles: ["localstack"]
+    image: localstack/localstack:latest
+    ports: ["4566:4566"]
+    environment:
+      SERVICES: dynamodb,s3,sns,secretsmanager
+
+  agent-api:
+    profiles: ["agent"]
+    build: ../agent          # Phase 1
+    ports: ["8080:8080"]
+    environment:
+      SHOPHELPER_RUNTIME: local
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-mock}      # mock | ollama | bedrock
+      GUARDRAIL_MODE: ${GUARDRAIL_MODE:-local}     # local | aws
+      AWS_ENDPOINT_URL_DYNAMODB: ${AWS_ENDPOINT_URL_DYNAMODB:-http://dynamodb-local:8000}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+    depends_on: [dynamodb-local, jaeger]
+
+volumes:
+  ollama:

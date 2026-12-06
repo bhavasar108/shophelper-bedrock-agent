@@ -1,0 +1,13 @@
+# Copy to terraform.tfvars (git-ignored) and edit.
+region       = "us-east-1"
+owner        = "your-name"
+ttl_date     = "2026-12-31"
+budget_email = "you@example.com"
+
+# Fill in from the Bedrock console's model catalog.
+ergo_model_id     = "REPLACE_WITH_ERGO_MODEL_ID"
+fallback_model_id = "REPLACE_WITH_FALLBACK_MODEL_ID"
+
+enable_api            = true
+enable_knowledge_base = false
+enable_agentcore      = false

@@ -1,0 +1,16 @@
+# Single place for model IDs. Nothing else in the code base hard-codes a model.
+primary:
+  provider: bedrock
+  name: Amazon Ergo
+  model_id: ${ERGO_MODEL_ID}        # NOT CONFIRMED: copy from the Bedrock console model catalog
+  max_tokens: 1024
+  temperature: 0.2
+fallback:
+  provider: bedrock
+  model_id: ${FALLBACK_MODEL_ID}    # any tool-capable Bedrock model
+local:
+  provider: ollama
+  host: http://ollama:11434
+  model_id: ${OLLAMA_MODEL:-qwen3:8b}   # small tool-capable open model; pick one your laptop can run
+mock:
+  provider: scripted                # deterministic replies for CI (tests/fixtures/scripted_model.json, phase 1)

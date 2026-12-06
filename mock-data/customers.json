@@ -1,0 +1,456 @@
+[
+  {
+    "customer_id": "C-1001",
+    "first_name": "Priya",
+    "last_name": "Testwood",
+    "email": "priya.testwood@example.com",
+    "phone": "+1-555-0100",
+    "tier": "plus",
+    "created_at": "2026-10-06",
+    "address": {
+      "street": "100 Maple Ave",
+      "city": "Springfield",
+      "state": "IL",
+      "postal_code": "62701",
+      "country": "US"
+    },
+    "risk_flags": [],
+    "fictional": true
+  },
+  {
+    "customer_id": "C-1002",
+    "first_name": "Marcus",
+    "last_name": "Mockford",
+    "email": "marcus.mockford@example.com",
+    "phone": "+1-555-0101",
+    "tier": "standard",
+    "created_at": "2026-08-30",
+    "address": {
+      "street": "107 Oak St",
+      "city": "Riverton",
+      "state": "WY",
+      "postal_code": "82501",
+      "country": "US"
+    },
+    "risk_flags": [],
+    "fictional": true
+  },
+  {
+    "customer_id": "C-1003",
+    "first_name": "Elena",
+    "last_name": "Fakely",
+    "email": "elena.fakely@example.com",
+    "phone": "+1-555-0102",
+    "tier": "standard",
+    "created_at": "2026-07-24",
+    "address": {
+      "street": "114 Birch Ln",
+      "city": "Fairview",
+      "state": "OR",
+      "postal_code": "97024",
+      "country": "US"
+    },
+    "risk_flags": [],
+    "fictional": true
+  },
+  {
+    "customer_id": "C-1004",
+    "first_name": "Tomasz",
+    "last_name": "Sampleton",
+    "email": "tomasz.sampleton@example.com",
+    "phone": "+1-555-0103",
+    "tier": "standard",
+    "created_at": "2026-06-17",
+    "address": {
+      "street": "121 Cedar Ct",
+      "city": "Lakeside",
+      "state": "CA",
+      "postal_code": "92040",
+      "country": "US"
+    },
+    "risk_flags": [],
+    "fictional": true
+  },
+  {
+    "customer_id": "C-1005",
+    "first_name": "Aiko",
+    "last_name": "Placeholder",
+    "email": "aiko.placeholder@example.com",
+    "phone": "+1-555-0104",
+    "tier": "plus",
+    "created_at": "2026-05-11",
+    "address": {
+      "street": "128 Elm Rd",
+      "city": "Greenville",
+      "state": "SC",
+      "postal_code": "29601",
+      "country": "US"
+    },
+    "risk_flags": [],
+    "fictional": true
+  },
+  {
+    "customer_id": "C-1006",
+    "first_name": "Jamal",
+    "last_name": "Demoura",
+    "email": "jamal.demoura@example.com",
+    "phone": "+1-555-0105",
+    "tier": "standard",
+    "created_at": "2026-04-04",
+    "address": {
+      "street": "135 Willow Way",
+      "city": "Madison",
+      "state": "WI",
+      "postal_code": "53703",
+      "country": "US"
+    },
+    "risk_flags": [],
+    "fictional": true
+  },
+  {
+    "customer_id": "C-1007",
+    "first_name": "Sofia",
+    "last_name": "Fictio",
+    "email": "sofia.fictio@example.com",
+    "phone": "+1-555-0106",
+    "tier": "standard",
+    "created_at": "2026-02-26",
+    "address": {
+      "street": "142 Pine Pl",
+      "city": "Franklin",
+      "state": "TN",
+      "postal_code": "37064",
+      "country": "US"
+    },
+    "risk_flags": [],
+    "fictional": true
+  },
+  {
+    "customer_id": "C-1008",
+    "first_name": "Liam",
+    "last_name": "Nullman",
+    "email": "liam.nullman@example.com",
+    "phone": "+1-555-0107",
+    "tier": "standard",
+    "created_at": "2026-01-20",
+    "address": {
+      "street": "149 Aspen Dr",
+      "city": "Georgetown",
+      "state": "TX",
+      "postal_code": "78626",
+      "country": "US"
+    },
+    "risk_flags": [],
+    "fictional": true
+  },
+  {
+    "customer_id": "C-1009",
+    "first_name": "Nadia",
+    "last_name": "Stubbs",
+    "email": "nadia.stubbs@example.com",
+    "phone": "+1-555-0108",
+    "tier": "plus",
+    "created_at": "2025-12-14",
+    "address": {
+      "street": "156 Maple Ave",
+      "city": "Salem",
+      "state": "MA",
+      "postal_code": "01970",
+      "country": "US"
+    },
+    "risk_flags": [],
+    "fictional": true
+  },
+  {
+    "customer_id": "C-1010",
+    "first_name": "Oskar",
+    "last_name": "Lorem",
+    "email": "oskar.lorem@example.com",
+    "phone": "+1-555-0109",
+    "tier": "standard",
+    "created_at": "2025-11-07",
+    "address": {
+      "street": "163 Oak St",
+      "city": "Clinton",
+      "state": "NY",
+      "postal_code": "13323",
+      "country": "US"
+    },
+    "risk_flags": [],
+    "fictional": true
+  },
+  {
+    "customer_id": "C-1011",
+    "first_name": "Grace",
+    "last_name": "Ipsumova",
+    "email": "grace.ipsumova@example.com",
+    "phone": "+1-555-0110",
+    "tier": "standard",
+    "created_at": "2025-10-01",
+    "address": {
+      "street": "170 Birch Ln",
+      "city": "Springfield",
+      "state": "IL",
+      "postal_code": "62701",
+      "country": "US"
+    },
+    "risk_flags": [],
+    "fictional": true
+  },
+  {
+    "customer_id": "C-1012",
+    "first_name": "Mateo",
+    "last_name": "Dummett",
+    "email": "mateo.dummett@example.com",
+    "phone": "+1-555-0111",
+    "tier": "standard",
+    "created_at": "2025-08-25",
+    "address": {
+      "street": "177 Cedar Ct",
+      "city": "Riverton",
+      "state": "WY",
+      "postal_code": "82501",
+      "country": "US"
+    },
+    "risk_flags": [],
+    "fictional": true
+  },
+  {
+    "customer_id": "C-1013",
+    "first_name": "Hana",
+    "last_name": "Exampleby",
+    "email": "hana.exampleby@example.com",
+    "phone": "+1-555-0112",
+    "tier": "plus",
+    "created_at": "2025-07-19",
+    "address": {
+      "street": "184 Elm Rd",
+      "city": "Fairview",
+      "state": "OR",
+      "postal_code": "97024",
+      "country": "US"
+    },
+    "risk_flags": [
+      "frequent_refunds"
+    ],
+    "fictional": true
+  },
+  {
+    "customer_id": "C-1014",
+    "first_name": "Darius",
+    "last_name": "Pretendo",
+    "email": "darius.pretendo@example.com",
+    "phone": "+1-555-0113",
+    "tier": "standard",
+    "created_at": "2025-06-12",
+    "address": {
+      "street": "191 Willow Way",
+      "city": "Lakeside",
+      "state": "CA",
+      "postal_code": "92040",
+      "country": "US"
+    },
+    "risk_flags": [],
+    "fictional": true
+  },
+  {
+    "customer_id": "C-1015",
+    "first_name": "Freya",
+    "last_name": "Imaginar",
+    "email": "freya.imaginar@example.com",
+    "phone": "+1-555-0114",
+    "tier": "standard",
+    "created_at": "2025-05-06",
+    "address": {
+      "street": "198 Pine Pl",
+      "city": "Greenville",
+      "state": "SC",
+      "postal_code": "29601",
+      "country": "US"
+    },
+    "risk_flags": [],
+    "fictional": true
+  },
+  {
+    "customer_id": "C-1016",
+    "first_name": "Kwame",
+    "last_name": "Notreal",
+    "email": "kwame.notreal@example.com",
+    "phone": "+1-555-0115",
+    "tier": "standard",
+    "created_at": "2025-03-30",
+    "address": {
+      "street": "205 Aspen Dr",
+      "city": "Madison",
+      "state": "WI",
+      "postal_code": "53703",
+      "country": "US"
+    },
+    "risk_flags": [],
+    "fictional": true
+  },
+  {
+    "customer_id": "C-1017",
+    "first_name": "Lucia",
+    "last_name": "Faux",
+    "email": "lucia.faux@example.com",
+    "phone": "+1-555-0116",
+    "tier": "plus",
+    "created_at": "2025-02-21",
+    "address": {
+      "street": "212 Maple Ave",
+      "city": "Franklin",
+      "state": "TN",
+      "postal_code": "37064",
+      "country": "US"
+    },
+    "risk_flags": [],
+    "fictional": true
+  },
+  {
+    "customer_id": "C-1018",
+    "first_name": "Ravi",
+    "last_name": "Sandbox",
+    "email": "ravi.sandbox@example.com",
+    "phone": "+1-555-0117",
+    "tier": "standard",
+    "created_at": "2025-01-15",
+    "address": {
+      "street": "219 Oak St",
+      "city": "Georgetown",
+      "state": "TX",
+      "postal_code": "78626",
+      "country": "US"
+    },
+    "risk_flags": [],
+    "fictional": true
+  },
+  {
+    "customer_id": "C-1019",
+    "first_name": "Ingrid",
+    "last_name": "Fixturo",
+    "email": "ingrid.fixturo@example.com",
+    "phone": "+1-555-0118",
+    "tier": "standard",
+    "created_at": "2024-12-09",
+    "address": {
+      "street": "226 Birch Ln",
+      "city": "Salem",
+      "state": "MA",
+      "postal_code": "01970",
+      "country": "US"
+    },
+    "risk_flags": [],
+    "fictional": true
+  },
+  {
+    "customer_id": "C-1020",
+    "first_name": "Theo",
+    "last_name": "Seedwell",
+    "email": "theo.seedwell@example.com",
+    "phone": "+1-555-0119",
+    "tier": "standard",
+    "created_at": "2024-11-02",
+    "address": {
+      "street": "233 Cedar Ct",
+      "city": "Clinton",
+      "state": "NY",
+      "postal_code": "13323",
+      "country": "US"
+    },
+    "risk_flags": [
+      "chargeback_2025"
+    ],
+    "fictional": true
+  },
+  {
+    "customer_id": "C-1021",
+    "first_name": "Amara",
+    "last_name": "Mockridge",
+    "email": "amara.mockridge@example.com",
+    "phone": "+1-555-0120",
+    "tier": "plus",
+    "created_at": "2024-09-26",
+    "address": {
+      "street": "240 Elm Rd",
+      "city": "Springfield",
+      "state": "IL",
+      "postal_code": "62701",
+      "country": "US"
+    },
+    "risk_flags": [],
+    "fictional": true
+  },
+  {
+    "customer_id": "C-1022",
+    "first_name": "Felix",
+    "last_name": "Testarossa",
+    "email": "felix.testarossa@example.com",
+    "phone": "+1-555-0121",
+    "tier": "standard",
+    "created_at": "2024-08-20",
+    "address": {
+      "street": "247 Willow Way",
+      "city": "Riverton",
+      "state": "WY",
+      "postal_code": "82501",
+      "country": "US"
+    },
+    "risk_flags": [],
+    "fictional": true
+  },
+  {
+    "customer_id": "C-1023",
+    "first_name": "Yara",
+    "last_name": "Stagings",
+    "email": "yara.stagings@example.com",
+    "phone": "+1-555-0122",
+    "tier": "standard",
+    "created_at": "2024-07-14",
+    "address": {
+      "street": "254 Pine Pl",
+      "city": "Fairview",
+      "state": "OR",
+      "postal_code": "97024",
+      "country": "US"
+    },
+    "risk_flags": [],
+    "fictional": true
+  },
+  {
+    "customer_id": "C-1024",
+    "first_name": "Bruno",
+    "last_name": "Devlin",
+    "email": "bruno.devlin@example.com",
+    "phone": "+1-555-0123",
+    "tier": "standard",
+    "created_at": "2024-06-07",
+    "address": {
+      "street": "261 Aspen Dr",
+      "city": "Lakeside",
+      "state": "CA",
+      "postal_code": "92040",
+      "country": "US"
+    },
+    "risk_flags": [],
+    "fictional": true
+  },
+  {
+    "customer_id": "C-1025",
+    "first_name": "Mei",
+    "last_name": "Qaston",
+    "email": "mei.qaston@example.com",
+    "phone": "+1-555-0124",
+    "tier": "plus",
+    "created_at": "2024-05-01",
+    "address": {
+      "street": "268 Maple Ave",
+      "city": "Greenville",
+      "state": "SC",
+      "postal_code": "29601",
+      "country": "US"
+    },
+    "risk_flags": [],
+    "fictional": true
+  }
+]

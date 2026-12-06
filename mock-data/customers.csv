@@ -1,0 +1,26 @@
+customer_id,first_name,last_name,email,phone,tier,created_at,risk_flags,fictional,address_street,address_city,address_state,address_postal_code,address_country
+C-1001,Priya,Testwood,priya.testwood@example.com,+1-555-0100,plus,2026-10-06,,True,100 Maple Ave,Springfield,IL,62701,US
+C-1002,Marcus,Mockford,marcus.mockford@example.com,+1-555-0101,standard,2026-08-30,,True,107 Oak St,Riverton,WY,82501,US
+C-1003,Elena,Fakely,elena.fakely@example.com,+1-555-0102,standard,2026-07-24,,True,114 Birch Ln,Fairview,OR,97024,US
+C-1004,Tomasz,Sampleton,tomasz.sampleton@example.com,+1-555-0103,standard,2026-06-17,,True,121 Cedar Ct,Lakeside,CA,92040,US
+C-1005,Aiko,Placeholder,aiko.placeholder@example.com,+1-555-0104,plus,2026-05-11,,True,128 Elm Rd,Greenville,SC,29601,US
+C-1006,Jamal,Demoura,jamal.demoura@example.com,+1-555-0105,standard,2026-04-04,,True,135 Willow Way,Madison,WI,53703,US
+C-1007,Sofia,Fictio,sofia.fictio@example.com,+1-555-0106,standard,2026-02-26,,True,142 Pine Pl,Franklin,TN,37064,US
+C-1008,Liam,Nullman,liam.nullman@example.com,+1-555-0107,standard,2026-01-20,,True,149 Aspen Dr,Georgetown,TX,78626,US
+C-1009,Nadia,Stubbs,nadia.stubbs@example.com,+1-555-0108,plus,2025-12-14,,True,156 Maple Ave,Salem,MA,01970,US
+C-1010,Oskar,Lorem,oskar.lorem@example.com,+1-555-0109,standard,2025-11-07,,True,163 Oak St,Clinton,NY,13323,US
+C-1011,Grace,Ipsumova,grace.ipsumova@example.com,+1-555-0110,standard,2025-10-01,,True,170 Birch Ln,Springfield,IL,62701,US
+C-1012,Mateo,Dummett,mateo.dummett@example.com,+1-555-0111,standard,2025-08-25,,True,177 Cedar Ct,Riverton,WY,82501,US
+C-1013,Hana,Exampleby,hana.exampleby@example.com,+1-555-0112,plus,2025-07-19,frequent_refunds,True,184 Elm Rd,Fairview,OR,97024,US
+C-1014,Darius,Pretendo,darius.pretendo@example.com,+1-555-0113,standard,2025-06-12,,True,191 Willow Way,Lakeside,CA,92040,US
+C-1015,Freya,Imaginar,freya.imaginar@example.com,+1-555-0114,standard,2025-05-06,,True,198 Pine Pl,Greenville,SC,29601,US
+C-1016,Kwame,Notreal,kwame.notreal@example.com,+1-555-0115,standard,2025-03-30,,True,205 Aspen Dr,Madison,WI,53703,US
+C-1017,Lucia,Faux,lucia.faux@example.com,+1-555-0116,plus,2025-02-21,,True,212 Maple Ave,Franklin,TN,37064,US
+C-1018,Ravi,Sandbox,ravi.sandbox@example.com,+1-555-0117,standard,2025-01-15,,True,219 Oak St,Georgetown,TX,78626,US
+C-1019,Ingrid,Fixturo,ingrid.fixturo@example.com,+1-555-0118,standard,2024-12-09,,True,226 Birch Ln,Salem,MA,01970,US
+C-1020,Theo,Seedwell,theo.seedwell@example.com,+1-555-0119,standard,2024-11-02,chargeback_2025,True,233 Cedar Ct,Clinton,NY,13323,US
+C-1021,Amara,Mockridge,amara.mockridge@example.com,+1-555-0120,plus,2024-09-26,,True,240 Elm Rd,Springfield,IL,62701,US
+C-1022,Felix,Testarossa,felix.testarossa@example.com,+1-555-0121,standard,2024-08-20,,True,247 Willow Way,Riverton,WY,82501,US
+C-1023,Yara,Stagings,yara.stagings@example.com,+1-555-0122,standard,2024-07-14,,True,254 Pine Pl,Fairview,OR,97024,US
+C-1024,Bruno,Devlin,bruno.devlin@example.com,+1-555-0123,standard,2024-06-07,,True,261 Aspen Dr,Lakeside,CA,92040,US
+C-1025,Mei,Qaston,mei.qaston@example.com,+1-555-0124,plus,2024-05-01,,True,268 Maple Ave,Greenville,SC,29601,US
