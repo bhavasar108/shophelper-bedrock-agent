@@ -21,8 +21,14 @@ variable "ttl_date" {
   default     = "2026-12-31"
 }
 
+variable "allowed_account_ids" {
+  description = "Terraform refuses to run against any other account. Set TF_VAR_allowed_account_ids in the repo-root .env (never in a committed file)."
+  type        = list(string)
+  default     = []
+}
+
 variable "budget_email" {
-  description = "Email that receives AWS Budgets alerts."
+  description = "Email that receives AWS Budgets alerts. Set TF_VAR_budget_email in the repo-root .env."
   type        = string
 }
 

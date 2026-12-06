@@ -1,0 +1,46 @@
+#!/bin/sh
+# Blocks commits that would publish credentials or account IDs (this repo is public).
+# Enable once per clone:   git config core.hooksPath .githooks
+# Real values belong in the git-ignored .env (see .env.example).
+
+fail=0
+added=$(git diff --cached -U0 --diff-filter=ACM -- . ':(exclude).env.example' ':(exclude).githooks/*' | grep '^+' | grep -v '^+++')
+
+# 1. Files that must never be committed
+for f in $(git diff --cached --name-only --diff-filter=ACM); do
+  case "$f" in
+    .env|*/.env|*.tfvars|*.tfstate|*.tfstate.*|*.pem)
+      echo "pre-commit: refusing to commit '$f' (secrets/state file)"; fail=1 ;;
+  esac
+done
+
+# 2. Generic secret patterns
+check() {
+  if printf '%s\n' "$added" | grep -Eq "$1"; then
+    echo "pre-commit: staged change contains $2"; fail=1
+  fi
+}
+check '(AKIA|ASIA)[0-9A-Z]{16}'                          'an AWS access key ID'
+check 'aws_secret_access_key|AWS_SECRET_ACCESS_KEY=[^ ]' 'an AWS secret access key'
+check 'arn:aws[a-z-]*:[a-z0-9-]*:[a-z0-9-]*:[0-9]{12}:'  'an ARN with a real 12-digit account ID'
+check 'BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY'            'a private key'
+check 'awsapps\.com/start'                               'an IAM Identity Center portal URL'
+
+# 3. Exact values from your own .env (account ID, emails, secrets, keys)
+if [ -f .env ]; then
+  while IFS='=' read -r key val; do
+    case "$key" in ''|\#*) continue ;; esac
+    val=$(printf '%s' "$val" | tr -d '\r"'"'")
+    case "$val" in ''|*'${'*|shophelper-dev|us-east-1|us-west-2|DRAFT|your-name) continue ;; esac
+    [ ${#val} -lt 6 ] && continue
+    if printf '%s\n' "$added" | grep -Fq -- "$val"; then
+      echo "pre-commit: staged change contains the value of $key from .env"; fail=1
+    fi
+  done < .env
+fi
+
+if [ $fail -ne 0 ]; then
+  echo "pre-commit: commit blocked. Move the value into .env and reference it by name."
+  exit 1
+fi
+exit 0

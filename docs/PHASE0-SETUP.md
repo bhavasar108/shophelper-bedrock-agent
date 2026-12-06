@@ -187,6 +187,15 @@ winget install --id OpenJS.NodeJS.LTS -e
 ```powershell
 cd C:\Sumithra\shophelper-bedrock-agent
 ```
+Create your private settings file. It's git-ignored, and it's the **only** place for credentials, account IDs and personal values (see "Where secrets live" below):
+```powershell
+Copy-Item .env.example .env
+```
+Turn on the secret guard. It blocks any commit that contains an AWS key, an account-ID ARN, a portal URL or any value from your `.env`:
+```powershell
+git config core.hooksPath .githooks
+```
+Local-mode Docker settings (no secrets) go in a second file:
 ```powershell
 Copy-Item local\.env.example local\.env
 ```
@@ -202,6 +211,23 @@ Stop it with:
 ```powershell
 docker compose -f local\docker-compose.yml down
 ```
+
+### Where secrets live
+The repository is **public**, so personal values never go into a tracked file.
+
+| Value | Goes in | Never in |
+|---|---|---|
+| AWS profile name, region, **account ID**, SSO portal URL | `.env` (`AWS_PROFILE`, `AWS_REGION`, `AWS_ACCOUNT_ID`, `AWS_SSO_START_URL`) | code, docs, `*.tfvars`, commit messages |
+| Model IDs, guardrail ID | `.env` (`ERGO_MODEL_ID`, `FALLBACK_MODEL_ID`, `GUARDRAIL_ID`) | `config/models.yaml` (it only references `${ERGO_MODEL_ID}`) |
+| App secrets (refund-token HMAC key, dev JWT key), third-party API keys | `.env` (`REFUND_TOKEN_SECRET`, `DEV_JWT_SECRET`, `LAKERA_API_KEY`) | anywhere else; in the cloud they move to Secrets Manager (SPEC §11) |
+| Terraform personal inputs (email, owner, allowed account) | `.env` as `TF_VAR_budget_email`, `TF_VAR_owner`, `TF_VAR_allowed_account_ids` | `terraform.tfvars` (keep that for non-secret switches only) |
+| AWS access keys | **nowhere**: use SSO (`aws sso login`). Keys go in `.env` only as a last resort | anywhere |
+
+Load `.env` into your PowerShell session before using the AWS CLI or Terraform. It prints only the key names, never the values:
+```powershell
+. .\scripts\load-env.ps1
+```
+With `TF_VAR_allowed_account_ids` set, Terraform refuses to touch any other AWS account.
 
 ---
 
@@ -242,16 +268,21 @@ Sign up at https://aws.amazon.com/ ("Create an AWS Account"). Choose the **Basic
    $env:AWS_PROFILE = "shophelper-dev"
    ```
 
+6. Copy the 12-digit account ID (top right of the console) into `.env` as `AWS_ACCOUNT_ID`, and the portal URL as `AWS_SSO_START_URL`. Fill in `TF_VAR_budget_email` and `TF_VAR_owner` too.
+
 **Check:**
+```powershell
+. .\scripts\load-env.ps1
+```
 ```powershell
 aws sts get-caller-identity
 ```
-This shows your account ID and an `AWSReservedSSO_...` role, **not** `root`.
+This shows your account ID and an `AWSReservedSSO_...` role, **not** `root`. Don't paste this output into chats, issues or commits.
 
 ### 0.14 Amazon Bedrock: find Ergo and a fallback model
 1. Console → **Amazon Bedrock → Model catalog**. Find **Amazon Ergo** and copy its **model ID** (or inference profile ID). ❓ This ID isn't confirmed anywhere in the spec yet (SPEC §18, question 1).
 2. Pick one **fallback** tool-capable model, for example an Amazon Nova or a Claude model. Some providers ask for a one-time use-case form the first time you use them.
-3. Put both IDs in `config/models.yaml` / `terraform.tfvars` (`ERGO_MODEL_ID`, `FALLBACK_MODEL_ID`).
+3. Put both IDs in `.env` (`ERGO_MODEL_ID`, `FALLBACK_MODEL_ID`). `config/models.yaml` and Terraform read them from there.
 
 **Check:** this lists Amazon models, and Ergo should be among them:
 ```powershell
@@ -277,7 +308,7 @@ Request these now so they're ready by Phase 3. Each one has a fallback, so nothi
 Third-party guardrail (Phase 3, L4): create a free developer account with one vendor, for example Lakera, when you get there. That's SPEC §18, question 10.
 
 ### 0.16 Optional: real Bedrock Guardrails for Phase 1 Step 16
-To compare the local guardrail pipeline with the real thing, create one guardrail by hand: **Bedrock → Guardrails → Create**, with content filters, PII and one denied topic. Note its ID and version for `GUARDRAIL_MODE=aws`. Delete it after Step 16, or let Terraform own it from Phase 2.
+To compare the local guardrail pipeline with the real thing, create one guardrail by hand: **Bedrock → Guardrails → Create**, with content filters, PII and one denied topic. Put its ID and version in `.env` (`GUARDRAIL_ID`, `GUARDRAIL_VERSION`) for `GUARDRAIL_MODE=aws`. Delete it after Step 16, or let Terraform own it from Phase 2.
 
 ### 0.17 What the cloud parts cost
 | Item | Cost |
@@ -290,10 +321,10 @@ To compare the local guardrail pipeline with the real thing, create one guardrai
 ---
 
 ## Done when
-- [ ] `.\scripts\check-prereqs.ps1` shows `OK` for every local tool.
+- [ ] `.\scripts\check-prereqs.ps1` shows `OK` for every local tool, `.env` and the secret-guard hook.
 - [ ] `docker run --rm hello-world` works, and the local compose stack starts.
 - [ ] `ollama run qwen3:8b` (or your smaller model) answers.
 - [ ] `.\infra\scripts\validate.ps1` passes.
-- [ ] *(cloud, by Phase 2)* `.\scripts\check-prereqs.ps1 -Aws` shows your SSO role, not root; budgets and anomaly alerts are on; the Ergo test call works; previews are requested.
+- [ ] *(cloud, by Phase 2)* `.\scripts\check-prereqs.ps1 -Aws` shows your SSO role, not root, and "Account matches .env"; budgets and anomaly alerts are on; the Ergo test call works; previews are requested.
 
 Next: [Phase 1, Step 1](PHASE1-PLAN.md#step-1-project-skeleton-and-test-runner).

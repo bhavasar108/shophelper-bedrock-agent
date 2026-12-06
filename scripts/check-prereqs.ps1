@@ -63,16 +63,27 @@ Test-Tool 'Node.js'        'node'      @('--version') 'Phase 2 (AgentCore CLI)' 
 
 if (Test-Path "$PSScriptRoot\..\local\.env") { Add-Result 'local\.env' 'OK' 'present' 'Phase 1' }
 else { Add-Result 'local\.env' 'MISSING' 'Copy-Item local\.env.example local\.env' 'Phase 1' }
+if (Test-Path "$PSScriptRoot\..\.env") { Add-Result '.env (credentials)' 'OK' 'present, git-ignored' 'Phase 1' }
+else { Add-Result '.env (credentials)' 'MISSING' 'Copy-Item .env.example .env' 'Phase 1' }
+$hooks = git -C "$PSScriptRoot\.." config core.hooksPath 2>$null
+if ($hooks -eq '.githooks') { Add-Result 'Secret-guard hook' 'OK' 'pre-commit blocks account IDs/keys' 'Phase 1' }
+else { Add-Result 'Secret-guard hook' 'MISSING' 'git config core.hooksPath .githooks' 'Phase 1' }
 
 # AWS (opt-in)
 if ($Aws) {
+    if (Test-Path "$PSScriptRoot\..\.env") { . "$PSScriptRoot\load-env.ps1" | Out-Null }
     if (-not (Get-Command aws -ErrorAction SilentlyContinue)) {
         Add-Result 'AWS sign-in' 'MISSING' 'install AWS CLI first' 'Phase 2'
     } else {
         $id = aws sts get-caller-identity --output json 2>$null | ConvertFrom-Json
         if (-not $id) { Add-Result 'AWS sign-in' 'FAIL' 'run: aws sso login --profile shophelper-dev' 'Phase 2' }
         elseif ($id.Arn -match ':root$') { Add-Result 'AWS sign-in' 'WARN' 'signed in as ROOT - use your SSO user' 'Phase 2' }
-        else { Add-Result 'AWS sign-in' 'OK' $id.Arn 'Phase 2' }
+        else { Add-Result 'AWS sign-in' 'OK' ($id.Arn -replace '\d{12}', '************') 'Phase 2' }
+        if ($id) {
+            if (-not $env:AWS_ACCOUNT_ID) { Add-Result 'Account matches .env' 'CHECK' 'set AWS_ACCOUNT_ID in .env' 'Phase 2' }
+            elseif ($env:AWS_ACCOUNT_ID -eq $id.Account) { Add-Result 'Account matches .env' 'OK' 'signed in to the account in .env' 'Phase 2' }
+            else { Add-Result 'Account matches .env' 'FAIL' 'signed in to a DIFFERENT account than AWS_ACCOUNT_ID' 'Phase 2' }
+        }
         $region = aws configure get region 2>$null
         Add-Result 'AWS region' ($(if ($region -eq 'us-east-1') { 'OK' } else { 'CHECK' })) "$region (spec uses us-east-1)" 'Phase 2'
         if ($id) {

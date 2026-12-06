@@ -24,7 +24,9 @@ scripts/generate_mock_data.py   Regenerates mock-data (deterministic)
 ```
 
 ## Prerequisites (Windows 11 + PowerShell)
-Full step-by-step setup, including the AWS account, budgets, SSO and Bedrock access: **[docs/PHASE0-SETUP.md](docs/PHASE0-SETUP.md)**. Check your machine with `.\scripts\check-prereqs.ps1` (add `-Aws` once the account is ready).
+Full step-by-step setup, including the AWS account, budgets, SSO and Bedrock access: **[docs/PHASE0-SETUP.md](docs/PHASE0-SETUP.md)**.
+
+> **This repo is public.** Credentials, account IDs, emails and API keys live only in the git-ignored `.env` (template: [`.env.example`](.env.example)). Turn on the secret guard once per clone with `git config core.hooksPath .githooks`. Check your machine with `.\scripts\check-prereqs.ps1` (add `-Aws` once the account is ready).
 
 | Tool | Why | Install |
 |------|-----|---------|
@@ -72,10 +74,11 @@ Stop: `docker compose -f local\docker-compose.yml down`.
 
 ### 5. Deploy to AWS, then destroy (cost-safe)
 ```powershell
-aws configure sso          # or aws configure; use a sandbox account
+Copy-Item .env.example .env   # once: account ID, email, model IDs go HERE (git-ignored)
+. .\scripts\load-env.ps1        # loads .env into this session (prints key names only)
+aws sso login                  # uses AWS_PROFILE from .env
 aws sts get-caller-identity
 cd infra\terraform\envs\dev
-Copy-Item terraform.tfvars.example terraform.tfvars   # set budget_email + model IDs
 terraform init
 terraform plan -out tfplan
 terraform apply tfplan

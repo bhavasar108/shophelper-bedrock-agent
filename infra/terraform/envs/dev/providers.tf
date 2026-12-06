@@ -14,6 +14,8 @@ terraform {
 
 provider "aws" {
   region = var.region
+  # Wrong-account guard: set TF_VAR_allowed_account_ids in the repo-root .env
+  allowed_account_ids = length(var.allowed_account_ids) > 0 ? var.allowed_account_ids : null
   default_tags {
     tags = {
       Project = "shophelper"

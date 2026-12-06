@@ -19,7 +19,7 @@ Creates the **cheap, disposable** ShopHelper cloud footprint and tears it down. 
 ## Workflow (PowerShell)
 ```powershell
 cd infra/terraform/envs/dev
-Copy-Item terraform.tfvars.example terraform.tfvars   # set budget_email, owner, model IDs
+. ..\..\..\..\scripts\load-env.ps1                       # TF_VAR_* + AWS_PROFILE from the repo-root .env
 aws sts get-caller-identity                            # confirm the RIGHT account
 terraform init
 terraform plan -out tfplan                             # READ the plan
