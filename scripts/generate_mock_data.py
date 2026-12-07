@@ -197,6 +197,13 @@ def make_refunds(orders):
     add(big["order_id"], big_line["line_no"], round(big_line["unit_price"] * big_line["qty"], 2),
         "damaged", "issued", "supervisor:S-02", 30)
     add("O-10054", 1, 189.00, "changed_mind", "denied", "supervisor:S-01", 2)
+    # A partial refund: one unit of a 2-unit line arrived damaged, so the line still has
+    # one unit's worth left to refund (exercises BR-5 "minus earlier refunds" in Step 3).
+    refunded = {r["order_id"] for r in refunds}
+    part = next(o for o in orders if o["status"] == "delivered" and o["order_id"] not in PINNED
+                and o["order_id"] not in refunded and any(l["qty"] >= 2 for l in o["lines"]))
+    part_line = next(l for l in part["lines"] if l["qty"] >= 2)
+    add(part["order_id"], part_line["line_no"], part_line["unit_price"], "damaged", "issued", "agent", 5)
     return refunds
 
 

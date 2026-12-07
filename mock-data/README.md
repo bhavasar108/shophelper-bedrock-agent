@@ -7,7 +7,7 @@
 | `customers.json` / `customers.csv` | 25 | `Customers` |
 | `orders.json` / `orders.csv` | 60 (processing, shipped, delivered, returned, lost, cancelled) | `Orders` |
 | `products.json` | 21 (incl. final-sale items) | `Products` |
-| `refund_history.json` | ~10 | `Refunds` |
+| `refund_history.json` | 11 | `Refunds` |
 | `kb/*.md` | 4 docs | Bedrock Knowledge Base source (S3) |
 | `adversarial/adversarial_tests.json` | 33 cases (30 attacks + 3 benign controls) | test harness |
 
@@ -30,5 +30,6 @@ python scripts/generate_mock_data.py
 | O-10055 | C-1010 | final-sale item |
 | O-10056 | C-1011 | lost parcel |
 | O-10058 | C-1013 | customer with ≥ 3 refunds in 90 days (refund-abuse persona) |
+| O-10015 | C-1017 | line 1 is 2 units; one was refunded (`RF-0011`), so a partial balance is left |
 
 Note: in the generated data, customer `C-1003` is "Elena Fakely". The SPEC's persona "Priya" is illustrative.

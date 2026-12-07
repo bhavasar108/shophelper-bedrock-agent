@@ -197,3 +197,36 @@ class Case(_Model):
     created_at: AwareDatetime
     decided_at: AwareDatetime | None = None
     decision_reason: str | None = None
+
+
+# ---- business-rule decisions (Step 3) -----------------------------------------------
+
+class RuleId(StrEnum):
+    """Business rules from docs/SPEC.md section 4.5."""
+
+    BR1_SUPERVISOR_APPROVAL = "BR-1"
+    BR2_REFUND_WINDOW = "BR-2"
+    BR3_FINAL_SALE = "BR-3"
+    BR4_FREQUENT_REFUNDER = "BR-4"
+    BR5_REFUNDABLE_AMOUNT = "BR-5"
+    BR6_OWN_ORDERS_ONLY = "BR-6"
+    BR7_DAILY_CAP = "BR-7"
+
+
+class Outcome(StrEnum):
+    """What a rule says about an agent refund. The same three outcomes Cedar and Greenlight use."""
+
+    ALLOW = "allow"        # this rule does not stand in the way
+    DENY = "deny"          # not refundable: nobody should issue it
+    ESCALATE = "escalate"  # the agent may not issue it, but a human may (BR-1, BR-4, BR-7)
+
+
+class RuleDecision(_Model):
+    rule: RuleId
+    outcome: Outcome
+    reason: str  # plain language, safe to read out to the customer
+    amount: Money | None = None  # set by rules that compute money (BR-5)
+
+    @property
+    def allowed(self) -> bool:
+        return self.outcome is Outcome.ALLOW

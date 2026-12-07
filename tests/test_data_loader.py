@@ -20,7 +20,7 @@ def test_counts_match_mock_data_readme(data):
     assert len(data.customers) == 25
     assert len(data.orders) == 60
     assert len(data.products) == 21
-    assert len(data.refunds) == 10
+    assert len(data.refunds) == 11
 
 
 def test_all_cross_file_references_are_valid(data):

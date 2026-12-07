@@ -76,10 +76,15 @@ Commands are for **PowerShell on Windows 11**. Paths are relative to the repo ro
   - `needs_supervisor()` (BR-1)
   - `exceeds_daily_cap()` (BR-7)
 
-  Every function takes data and a `now` timestamp, and returns a decision plus a reason.
-- **Try it:** in a Python REPL, call `refundable_amount()` on an order line that has an earlier partial refund in `refund_history.json`, and check the number by hand.
-- **Tests:** a table-driven `tests/policy/test_rules.py` with at least 3 cases per rule. Include the edges: exactly day 30, exactly $200.00, the 3rd refund in 90 days.
+  Every function takes the data it needs, plus a timezone-aware `now` when time matters (BR-2, BR-4, BR-7). It returns a `RuleDecision` (in `models.py`): an outcome of `allow`, `deny` or `escalate`, a reason you can read to the customer, and an `amount` for BR-5. BR-1, BR-4 and BR-7 *escalate*: the agent may not issue the refund, but a human may. BR-6 isn't a rule function, because it's enforced by identity injection in Step 5.
+- **Try it:** `O-10015` line 1 is 2 × $189.00, and refund `RF-0011` returned one unit.
+  ```powershell
+  python -c "from agent.core.data_loader import load_all; from agent.core.policy.rules import refundable_amount; d=load_all(); print(refundable_amount(d.orders['O-10015'], 1, d.refunds))"
+  ```
+  Check by hand: $378.00 − $189.00 = $189.00.
+- **Tests:** a table-driven `tests/policy/test_rules.py` with at least 3 cases per rule. Include the edges: exactly day 30, exactly $200.00, the 3rd refund in 90 days, exactly $1,000.00 today.
 - **Done when:** 100% of BR rules have tests (the SPEC §15 gate), and `pytest --cov=agent/core/policy` shows full coverage.
+- **What happened when this step was built:** every refund in the mock data refunded a whole line, so there was nothing to test BR-5's "minus earlier refunds" against. The generator now adds one partial refund (`RF-0011` on `O-10015`), bringing `refund_history.json` to 11 rows. Two decisions were made in code: a `pending_approval` refund counts against the line (the money is reserved), and BR-4 counts only *issued* refunds. Result: 57 rule tests, 100 in total, 100% coverage of `agent/core/policy`.
 
 ---
 
