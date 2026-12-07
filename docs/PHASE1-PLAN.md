@@ -34,9 +34,9 @@ Commands are for **PowerShell on Windows 11**. Paths are relative to the repo ro
 ### Step 1: Project skeleton and test runner
 - **Learn:** how the Python project, virtual environment and pytest fit together.
 - **Build:**
-  - `pyproject.toml` with dependencies `pydantic`, `pytest`, `boto3`, `moto`, `fastapi`, `uvicorn`, `strands-agents`; Python 3.12.
+  - `pyproject.toml` (Python 3.12) with only `pydantic`, plus `pytest` / `pytest-cov` as the `dev` extra. Later steps add their own library when they need it: `boto3` + `moto` in Step 9, `strands-agents` in Step 11, `fastapi` + `uvicorn` in Step 18. That way each step shows exactly what it brings in.
   - The package folders from SPEC §7.1: `agent/core/{tools,policy,guardrails}`, `agent/adapters/local`, `tests/`, each with an `__init__.py`.
-  - `tests/test_smoke.py` containing one test that imports `agent`.
+  - `tests/test_smoke.py`: checks the Python version, that `agent` imports, and that every planned package folder exists.
 - **Try it:**
   ```powershell
   py -3.12 -m venv .venv
@@ -50,7 +50,7 @@ Commands are for **PowerShell on Windows 11**. Paths are relative to the repo ro
   ```powershell
   pytest -q
   ```
-- **Done when:** `pytest` shows `1 passed`.
+- **Done when:** `pytest` shows `3 passed`.
 
 ### Step 2: Domain models and mock-data loader
 - **Learn:** typed domain models. The same shapes will later be DynamoDB items and tool outputs.

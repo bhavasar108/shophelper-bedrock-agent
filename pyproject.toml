@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "shophelper"
+version = "0.1.0"
+description = "ShopHelper: a guarded customer-support agent (learning project)"
+requires-python = ">=3.12"
+# Dependencies are added step by step as Phase 1 needs them (docs/PHASE1-PLAN.md),
+# so each step shows exactly which library it brings in.
+dependencies = [
+    "pydantic>=2.7",   # Step 2: domain models
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "pytest-cov>=5",
+]
+
+[tool.setuptools.packages.find]
+include = ["agent*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+    "integration: needs local Docker services (DynamoDB Local / AWS Emulator)",
+    "ollama: needs a running Ollama server with the model from local/.env",
+    "aws: calls real AWS (opt-in, costs cents)",
+]
