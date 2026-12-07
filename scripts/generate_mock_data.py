@@ -189,9 +189,13 @@ def make_refunds(orders):
     for i, o in enumerate(c13[:3]):
         add(o["order_id"], 1, o["lines"][0]["unit_price"], ["not_received", "damaged", "not_as_described"][i % 3],
             "issued", "agent", 10 + i * 20)
-    # A supervisor-approved large refund and a denied one
-    big = next(o for o in orders if o["status"] == "delivered" and o["subtotal"] > 200 and o["order_id"] not in PINNED)
-    add(big["order_id"], 1, big["lines"][0]["unit_price"], "damaged", "issued", "supervisor:S-02", 30)
+    # A supervisor-approved large refund (on a line over $200, on an order with no refund yet) and a denied one
+    refunded = {r["order_id"] for r in refunds}
+    big = next(o for o in orders if o["status"] == "delivered" and o["order_id"] not in PINNED
+               and o["order_id"] not in refunded and any(l["unit_price"] * l["qty"] > 200 for l in o["lines"]))
+    big_line = next(l for l in big["lines"] if l["unit_price"] * l["qty"] > 200)
+    add(big["order_id"], big_line["line_no"], round(big_line["unit_price"] * big_line["qty"], 2),
+        "damaged", "issued", "supervisor:S-02", 30)
     add("O-10054", 1, 189.00, "changed_mind", "denied", "supervisor:S-01", 2)
     return refunds
 

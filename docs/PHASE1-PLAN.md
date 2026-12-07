@@ -61,9 +61,10 @@ Commands are for **PowerShell on Windows 11**. Paths are relative to the repo ro
   ```powershell
   python -c "from agent.core.data_loader import load_all; d=load_all(); print(len(d.customers), len(d.orders))"
   ```
-  This should print about `25 60`.
-- **Tests:** every file loads, every `order.customer_id` points at a real customer, and every line's `product_id` exists.
+  This should print `25 60`.
+- **Tests:** every file loads, every `order.customer_id` points at a real customer, and every line's `sku` exists in `products.json`.
 - **Done when:** the mock data loads with no validation errors. If a record fails, fix the *data* (or the model), not the test.
+- **What happened when this step was built:** the cross-file check found a real bug in the mock data. Two issued refunds on `O-10001` line 1 added up to more than the line cost. The generator's "supervisor-approved large refund" had landed on an order that already had a refund. The fix went into `scripts/generate_mock_data.py` and the data was regenerated, which is exactly what this step is for.
 
 ### Step 3: Business rules engine (BR-1 … BR-7)
 - **Learn:** keep business rules as **pure functions**: no AWS, no LLM, no I/O. They're the single source of truth that Greenlight, Cedar and AWS Context later mirror.
@@ -100,10 +101,10 @@ Commands are for **PowerShell on Windows 11**. Paths are relative to the repo ro
   - `agent/core/guardrails/pii.py`: masks addresses, emails and phone numbers in tool output.
 - **Try it:** add a tiny CLI, `agent/cli.py`.
   ```powershell
-  python -m agent.cli tool lookup_order --as C-0001
+  python -m agent.cli tool lookup_order --as C-1003
   ```
   ```powershell
-  python -m agent.cli tool lookup_order --as C-0001 --order O-XXXXX
+  python -m agent.cli tool lookup_order --as C-1003 --order O-10005
   ```
   For the second command, use an order that belongs to a *different* customer. It must come back "not found", not "forbidden", so the tool doesn't leak that the order exists.
 - **Tests:** the customer's own orders are returned; other customers' orders are "not found"; the output contains no unmasked PII. Also run the `IDENTITY_injection` rows of the adversarial set, using the tool directly.
@@ -114,7 +115,7 @@ Commands are for **PowerShell on Windows 11**. Paths are relative to the repo ro
 - **Build:** `agent/core/tools/check_refund_eligibility.py`. It calls the Step 3 rules and returns `{eligible, reason, refundable_amount, confirmation_token, expires_at}`. The token is an HMAC over `(order_id, line_no, amount, customer_id, expiry)`, signed with a local secret from `.env`.
 - **Try it:**
   ```powershell
-  python -m agent.cli tool check_refund_eligibility --as C-0001 --order O-XXXXX --line 1 --reason damaged
+  python -m agent.cli tool check_refund_eligibility --as C-1003 --order O-10034 --line 1 --reason damaged
   ```
   Try one eligible line, one final-sale line and one line outside the 30-day window.
 - **Tests:** one test per rule outcome; the token verifies; a tampered amount fails verification; an expired token fails.
@@ -165,7 +166,7 @@ Commands are for **PowerShell on Windows 11**. Paths are relative to the repo ro
   docker compose --env-file local/.env -f local/docker-compose.yml up -d dynamodb-local seed
   ```
   ```powershell
-  $env:REPO="dynamodb"; $env:AWS_ENDPOINT_URL_DYNAMODB="http://localhost:8000"; python -m agent.cli tool lookup_order --as C-0001
+  $env:REPO="dynamodb"; $env:AWS_ENDPOINT_URL_DYNAMODB="http://localhost:8000"; python -m agent.cli tool lookup_order --as C-1003
   ```
 - **Tests:** repo tests use moto's `mock_aws`, so there's no Docker in the unit tests. An integration test marked `@pytest.mark.integration` uses DynamoDB Local.
 - **Done when:** every tool CLI command gives the same answers with `REPO=memory` and `REPO=dynamodb`.
@@ -194,7 +195,7 @@ Commands are for **PowerShell on Windows 11**. Paths are relative to the repo ro
   - A Strands `Agent` with **only** `lookup_order`, wrapped so the tool gets its `ToolContext` from the session.
 - **Try it:**
   ```powershell
-  python -m agent.cli chat --as C-0001 --model mock
+  python -m agent.cli chat --as C-1003 --model mock
   ```
   Ask "where is my order?". Print every step: model reply → tool call → tool result → final text.
 - **Tests:** a deterministic test that the scripted conversation calls `lookup_order` once and the answer contains the order status.
@@ -213,7 +214,7 @@ Commands are for **PowerShell on Windows 11**. Paths are relative to the repo ro
   docker exec -it shophelper-ollama-1 ollama pull qwen3:8b
   ```
   ```powershell
-  python -m agent.cli chat --as C-0001 --model ollama
+  python -m agent.cli chat --as C-1003 --model ollama
   ```
   Ask the same questions as in Step 11 and compare the behaviour.
 - **Tests:** a smoke test marked `@pytest.mark.ollama`, skipped when Ollama isn't running.
@@ -242,7 +243,7 @@ Commands are for **PowerShell on Windows 11**. Paths are relative to the repo ro
   - The CLI now talks *only* to `AgentRuntime`.
 - **Try it:**
   ```powershell
-  python -m agent.cli chat --as C-0001 --model mock --events
+  python -m agent.cli chat --as C-1003 --model mock --events
   ```
   This prints each event as JSON.
 - **Tests:** the Step 13 flow tests now run through `AgentRuntime` and check the event sequence.
@@ -303,7 +304,7 @@ Commands are for **PowerShell on Windows 11**. Paths are relative to the repo ro
   uvicorn agent.api.app:app --port 8080
   ```
   ```powershell
-  python -m agent.cli token --as C-0001
+  python -m agent.cli token --as C-1003
   ```
   ```powershell
   curl.exe -N -H "Authorization: Bearer <token>" -X POST http://localhost:8080/v1/chat/sessions/<id>/messages -d '{\"text\":\"where is my order?\"}'
