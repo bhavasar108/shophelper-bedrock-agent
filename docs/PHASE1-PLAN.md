@@ -93,10 +93,21 @@ Commands are for **PowerShell on Windows 11**. Paths are relative to the repo ro
 ### Step 4: Repository interface (in-memory)
 - **Learn:** the *repository pattern*. Tools talk to an interface, so storage can change later (memory, then DynamoDB Local, then AWS) without touching tool code.
 - **Build:**
-  - `agent/core/repo.py`: a `Repo` protocol with `get_order`, `list_orders(customer_id)`, `get_product`, `list_refunds(order_id)`, `add_refund`, `add_case`, `refunds_today_total`.
+  - `agent/core/repo.py`: a `Repo` protocol with `get_order(customer_id, order_id)`, `list_orders(customer_id)`, `get_product`, `list_refunds(order_id)`, `list_customer_refunds(customer_id)`, `add_refund`, `add_case`, `refunds_today_total(day)`. Each method is one DynamoDB access pattern from SPEC §8.
   - `InMemoryRepo`, built from the Step 2 loader.
+- **Try it:**
+  ```powershell
+  python -c "from agent.core.repo import InMemoryRepo; r=InMemoryRepo.from_mock_data(); print(r.get_order('C-1003','O-10034').status, r.get_order('C-1003','O-10005'), [x.refund_id for x in r.list_refunds('O-10015')])"
+  ```
+  This should print `delivered None ['RF-0011']`. `O-10005` belongs to another customer, so it comes back the same as an order that doesn't exist.
 - **Tests:** add a refund, then read it back; `refunds_today_total` adds up correctly.
 - **Done when:** tests are green, and nothing outside `repo.py` touches the JSON files.
+- **What happened when this step was built:**
+  - `get_order` takes the `customer_id` as well as the `order_id`, because the Orders table is keyed by both. That makes reading another customer's order impossible at the storage level (BR-6), on top of the Step 5 tool check.
+  - `list_customer_refunds` was added for BR-4, matching the `customer-date-index` GSI.
+  - `add_refund` refuses a second live refund on the same idempotency key. The check and the write happen under one lock, as a conditional `PutItem` would do; a 20-thread race test shows exactly one write wins.
+  - One gap was found. Because the idempotency key is `order_id#line_no`, a line can get only one refund. On `O-10015`, BR-5 says $189.00 is still refundable, but a second refund is refused. **Step 7 has to settle this**, for example with a key per refund request rather than per line.
+  - Result: 26 repo tests, 126 in total, 100% coverage of `repo.py`.
 
 ### Step 5: First tool, `lookup_order`, with ToolContext and PII masking
 - **Learn:** the **ToolContext** idea (SPEC §5). The *verified* `customer_id` comes from the session, never from the model. That one decision blocks a whole class of attacks.
