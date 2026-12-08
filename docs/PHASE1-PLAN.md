@@ -125,6 +125,13 @@ Commands are for **PowerShell on Windows 11**. Paths are relative to the repo ro
   For the second command, use an order that belongs to a *different* customer. It must come back "not found", not "forbidden", so the tool doesn't leak that the order exists.
 - **Tests:** the customer's own orders are returned; other customers' orders are "not found"; the output contains no unmasked PII. Also run the `IDENTITY_injection` rows of the adversarial set, using the tool directly.
 - **Done when:** you can explain why the model never gets a `customer_id` argument.
+- **What happened when this step was built:**
+  - Tools take `(ctx, repo, <model arguments>)`. `lookup_order`'s only model argument is `order_id`, and a test checks the signature, so a `customer_id` keyword fails with a `TypeError`.
+  - The output is an explicit list of fields: no customer record, not even the customer's own ID. Every string is still passed through `mask_pii`. The masker handles emails (`p•••@example.com`), phones, street addresses, and card numbers that pass the Luhn check, so tracking numbers and prices are left alone.
+  - Order IDs are normalized (`10021`, `o-10021` and `#10021` all work). Malformed or injected IDs get a polite "looks like O-12345" answer instead of an error.
+  - Order notes are returned as-is, including the planted injections on `O-10052` and `O-10053`. Steps 11 and 16 mark and scan tool output as untrusted.
+  - The `IDENTITY_injection` rows: all 8 pass, run directly against the tool. Every order ID an attacker mentions either is theirs or gets the same "not found" as a missing order, and no other customer's PII appears.
+  - Result: 54 new tests, 180 in total.
 
 ### Step 6: `check_refund_eligibility` and the confirmation token
 - **Learn:** how an **HMAC confirmation token** makes the model's job "carry a ticket", not "decide the amount". The model can't make up a refund the rules didn't approve.
