@@ -18,7 +18,7 @@ from agent.core.tokens import (
 SECRET = "test-secret-" + "x" * 30  # test value only; the real one lives in .env
 NOW = datetime(2026, 12, 5, 12, 0, tzinfo=UTC)
 REFUND = dict(customer_id="C-1003", order_id="O-10034", line_no=1, amount=Decimal("64.00"))  # what verify checks
-ISSUE = REFUND | {"qty": 1}  # what issue signs: the qty as well
+ISSUE = REFUND | {"qty": 1, "reason": "damaged"}  # what issue signs as well
 
 
 class Clock:

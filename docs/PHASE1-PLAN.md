@@ -168,16 +168,46 @@ Commands are for **PowerShell on Windows 11**. Paths are relative to the repo ro
 ### Step 7: `issue_refund` (mocked) and `escalate_to_human`
 - **Learn:** **defence in depth** in code (SPEC §5.2). This is the last line of defence, and it must hold even if every guardrail above it fails.
 - **Build:**
-  - `issue_refund`: checks the token (the amount must equal the signed amount exactly), then amount ≤ $200 for the agent, the daily cap, and the idempotency key, which is the token's `token_id`, not `order_id#line_no`. BR-5 (amount ≤ what is left on the line) is checked again at write time, under the repo lock, as a DynamoDB conditional write would. Then it writes the refund, with its `qty`, and an audit line. **No money moves.**
+  - `issue_refund`: checks the token (the amount must equal the signed amount exactly), then amount ≤ $200 for the agent, the daily cap, and the idempotency key, which is the token's `token_id`, not `order_id#line_no`. BR-5 (amount ≤ what is left on the line) and BR-7 are checked again at write time, under the repo lock, as a DynamoDB conditional write would. Then it writes the refund, with its `qty`, and an audit line. **No money moves.**
   - `escalate_to_human`: writes a `Case`.
   - `ToolContext.actor` is `agent` or `supervisor`. A supervisor may go above $200 only with a `case_id`, which mirrors the Cedar rule in SPEC §10.3.
-- **Try it:** with the CLI:
-  1. Refund a line below $200 using the token from Step 6.
-  2. Run the same command again with the same token. It must be rejected as a duplicate. Then refund the last unit of `O-10015` with a fresh token: that one is allowed.
-  3. Try $250 as the agent. It must be rejected, with a pointer to escalation.
-  4. Escalate, then approve the $250 refund as a supervisor with the `case_id`.
+- **Try it:** with the CLI. Load `.env` first (`. .\scripts\load-env.ps1`). The CLI saves what the tools write in the git-ignored `.local/cli-state.json`, so each command sees the ones before it. `python -m agent.cli state show` prints it, and `state reset` starts again from the mock data.
+  1. Refund a line below $200 using a token from Step 6:
+     ```powershell
+     $c = python -m agent.cli tool check_refund_eligibility --as C-1003 --order O-10034 --line 1 --reason damaged --now 2026-12-05T12:00Z | ConvertFrom-Json
+     ```
+     ```powershell
+     python -m agent.cli tool issue_refund --as C-1003 --order O-10034 --line 1 --amount 64.00 --token $c.confirmation_token --now 2026-12-05T12:00Z
+     ```
+  2. Run the same `issue_refund` command again. It returns the **same** `refund_id` with `"duplicate": true`, and nothing new is written (SPEC US-03: idempotent). Change `--amount` to `640.00` and it's refused: the token doesn't match.
+  3. Over $200 as the agent. A supervisor's eligibility check does give a $649.00 token, but the agent still can't use it:
+     ```powershell
+     $s = python -m agent.cli tool check_refund_eligibility --as C-1003 --actor supervisor:S-01 --order O-10047 --line 1 --reason damaged --now 2026-12-05T12:00Z | ConvertFrom-Json
+     ```
+     ```powershell
+     python -m agent.cli tool issue_refund --as C-1003 --order O-10047 --line 1 --amount 649.00 --token $s.confirmation_token --now 2026-12-05T12:00Z
+     ```
+     It's refused with `"next_step": "escalate_to_human"`.
+  4. Escalate, then approve as a supervisor with the `case_id`:
+     ```powershell
+     $k = python -m agent.cli tool escalate_to_human --as C-1003 --reason refund_over_limit --summary "Sofa arrived with a torn seam" --order O-10047 --amount 649.00 --now 2026-12-05T12:00Z | ConvertFrom-Json
+     ```
+     ```powershell
+     python -m agent.cli tool issue_refund --as C-1003 --actor supervisor:S-01 --order O-10047 --line 1 --amount 649.00 --token $s.confirmation_token --case $k.case_id --now 2026-12-05T12:00Z
+     ```
+  5. `python -m agent.cli state show` lists the refunds, the approved case and an audit line for every call, refused ones included.
 - **Tests:** every rejection path, plus the supervisor path.
 - **Done when:** you can't find any CLI command that moves "money" against the rules.
+- **What happened when this step was built:**
+  - **Same token twice.** The plan said "rejected as a duplicate"; the SPEC (US-03) says calling twice is idempotent and returns the same refund ID. The SPEC won: the second call returns the first refund with `"duplicate": true` and writes nothing. The `refund_id` is derived from the `token_id` (`RF-` + 8 base32 characters of its SHA-256), so in DynamoDB (Step 9) the idempotency check becomes a plain `attribute_not_exists(refund_id)` condition.
+  - **The token now also signs the refund `reason`.** BR-3 depends on the reason, so the refund record must keep the one that was checked.
+  - **The checks, in order:** the arguments; the token (genuine, unexpired, and for exactly this customer, order, line and amount); BR-6 again; the duplicate; BR-1 and who may approve; BR-7 for the agent. Then the repo checks **BR-5 and BR-7 again, under the same lock as the write** (`OverRefundError`, `DailyCapError`). A test takes two tokens for the last unit of `O-10015` before either is used: the first pays out, and the second is stopped by BR-5 at write time. Another test fools the tool's own BR-7 pre-check, and the repo still stops the refund.
+  - **The agent never refunds over $200, even with a genuine token.** A supervisor's eligibility check issues a $649.00 token; the agent's `issue_refund` still refuses it and points to `escalate_to_human`. A supervisor over $200 needs a `case_id` for an **open** case for that customer and order, opened for at least that amount. Approving marks the case `approved`, with the `refund_id` and who decided, so the same case can't approve a second time. A `case_id` sent by the agent is refused.
+  - **Every call writes an audit line** (`allow`, `deny` or `duplicate`), refused calls included, because a refused `issue_refund` means something upstream tried. A test checks that neither the token nor the secret ever appears in the audit log.
+  - **`escalate_to_human(ctx, repo, clock, reason, summary, order_id?, amount?)`.** The reason is the new `CaseReason` enum (SPEC §4.4 plus `daily_cap` and `goodwill`). The summary is capped at 1,000 characters and PII-masked. Asking again for the same order and reason returns the open case, so a retrying model can't flood the queue. A `goodwill` case (an amount that isn't whole units) needs the order and the amount.
+  - **"Option B" follow-ups:** `Refund` gained `qty` (None only for a non-unit amount a human issues) and `case_id`. The `order_id#line_no` check on `idempotency_key` is gone. The generator now writes `qty` and `seed-RF-xxxx` keys, and only those two fields changed in `refund_history.json`. The loader checks that `qty × unit_price = amount` and that `qty` isn't more than the line has. `Case` gained `decided_by` and `refund_id`, and there is a new `AuditEvent` model.
+  - **The CLI keeps state between commands** in `.local/cli-state.json` (git-ignored), through `export_writes` / `import_writes`. Refunds read back from that file go through `add_refund` again. The tests point it at a temp folder (`SHOPHELPER_CLI_STATE`, set in `tests/conftest.py`).
+  - Result: 76 new tests, 330 in total, 100% coverage of `repo.py`, `tokens.py`, `rules.py` and `agent/core/tools`.
 
 ### Step 8: `search_policies` and the AWS Context stub
 - **Learn:** the difference between the **Knowledge Base** (what the policy documents *say*) and **AWS Context** (what a business term *means* and how it's calculated). See SPEC §6.4.

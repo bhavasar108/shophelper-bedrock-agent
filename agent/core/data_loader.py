@@ -115,6 +115,10 @@ def check_references(data: MockData) -> list[str]:
         if line is None:
             problems.append(f"refund {r.refund_id}: order {r.order_id} has no line {r.line_no}")
         else:
+            if r.qty is not None and r.qty * line.unit_price != r.amount:
+                problems.append(f"refund {r.refund_id}: {r.qty} x {line.unit_price} is not {r.amount}")
+            if r.qty is not None and r.qty > line.qty:
+                problems.append(f"refund {r.refund_id}: refunds {r.qty} units of a {line.qty}-unit line")
             refunded = sum((x.amount for x in data.refunds_for(r.order_id, r.line_no) if x.status == "issued"), Decimal(0))
             if refunded > line.line_total:
                 problems.append(f"refund {r.refund_id}: refunds on {r.order_id} line {r.line_no} exceed what was paid")

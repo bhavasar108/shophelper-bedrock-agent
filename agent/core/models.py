@@ -162,33 +162,50 @@ class Order(_Model):
 # ---- refunds and cases ------------------------------------------------------------
 
 class Refund(_Model):
+    """One refund record. Step 7: refunds are counted in whole units ("Option B").
+
+    - `qty` is how many units were refunded. None means "not a whole number of units", which
+      only a human can issue (a goodwill amount through a case).
+    - `idempotency_key` is the confirmation token's token_id for refunds issue_refund writes
+      (one token pays out once), and "seed-<refund_id>" for the generated history.
+    """
+
     refund_id: RefundId
     order_id: OrderId
     customer_id: CustomerId
     line_no: int = Field(ge=1)
+    qty: int | None = Field(default=None, ge=1)
     amount: PositiveMoney
     reason: RefundReason
     status: RefundStatus
     actor: Actor
     created_at: date
-    idempotency_key: str
+    idempotency_key: str = Field(pattern=r"^[A-Za-z0-9_#-]{6,64}$")
+    case_id: CaseId | None = None  # the escalation a supervisor approved it under
     fictional: bool = True
 
-    @model_validator(mode="after")
-    def _check_idempotency_key(self) -> Refund:
-        expected = f"{self.order_id}#{self.line_no}"
-        if self.idempotency_key != expected:
-            raise ValueError(f"{self.refund_id}: idempotency_key should be {expected!r}")
-        return self
+
+class CaseReason(StrEnum):
+    """Why a conversation went to a human (docs/SPEC.md section 4.4, plus goodwill and the daily cap)."""
+
+    REFUND_OVER_LIMIT = "refund_over_limit"      # BR-1
+    FREQUENT_REFUNDER = "frequent_refunder"      # BR-4
+    DAILY_CAP = "daily_cap"                      # BR-7
+    LOST_PARCEL = "lost_parcel"                  # carrier claim
+    GOODWILL = "goodwill"                        # an amount that isn't whole units ("Option B")
+    CUSTOMER_REQUEST = "customer_request"        # the customer asked for a person
+    GROUNDING_FAILURE = "grounding_failure"
+    SECURITY_REVIEW = "security_review"
+    OTHER = "other"
 
 
 class Case(_Model):
-    """A supervisor escalation (created by escalate_to_human in Step 7; no mock file yet)."""
+    """A supervisor escalation, created by escalate_to_human (Step 7)."""
 
     case_id: CaseId
     customer_id: CustomerId
     order_id: OrderId | None = None
-    reason: str
+    reason: CaseReason
     amount: Money | None = None
     summary: str = Field(max_length=1000)
     status: CaseStatus = CaseStatus.OPEN
@@ -196,7 +213,24 @@ class Case(_Model):
     flags: list[str] = []
     created_at: AwareDatetime
     decided_at: AwareDatetime | None = None
+    decided_by: Actor | None = None
     decision_reason: str | None = None
+    refund_id: RefundId | None = None  # set when an approval issued a refund
+
+
+class AuditEvent(_Model):
+    """One line of the audit log (SPEC section 8, AuditLog table). Allowed AND refused actions are logged:
+    a refused issue_refund means something upstream tried, and that is worth a look."""
+
+    event_id: str
+    ts: AwareDatetime
+    session_id: str
+    actor: Actor
+    customer_id: CustomerId
+    action: str                       # the tool name
+    target: str                       # what it acted on, e.g. "O-10034#1" or "CASE-1A2B3C"
+    decision: Literal["allow", "deny", "duplicate"]
+    detail: str = ""                  # plain-language reason, never secrets or tokens
 
 
 # ---- business-rule decisions (Step 3) -----------------------------------------------

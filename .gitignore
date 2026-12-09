@@ -29,3 +29,6 @@ Thumbs.db
 *.egg-info/
 .coverage
 htmlcov/
+
+# CLI writes between commands (Phase 1 Step 7)
+.local/

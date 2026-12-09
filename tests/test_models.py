@@ -106,11 +106,38 @@ def test_refund_actor_must_be_agent_or_named_supervisor(actor, ok):
             Refund.model_validate(raw)
 
 
-def test_refund_idempotency_key_must_match_order_and_line():
+@pytest.mark.parametrize("key, ok", [
+    ("suX-cxDcq1dg5awh", True),    # a token_id (Step 7)
+    ("seed-RF-0001", True),        # the generated history
+    ("O-99001#2", True),           # the old per-line form is still a valid string
+    ("abc", False),                # too short
+    ("has space here", False),
+    ("x" * 65, False),             # too long
+])
+def test_refund_idempotency_key_format(key, ok):
+    # Step 7: the key is the confirmation token's token_id, no longer tied to order_id#line_no,
+    # so one line can have several refunds (whole units, "Option B").
     raw = {
         "refund_id": "RF-0099", "order_id": "O-99001", "customer_id": "C-1001", "line_no": 1,
         "amount": "10.00", "reason": "damaged", "status": "issued", "actor": "agent",
-        "created_at": "2026-11-20", "idempotency_key": "O-99001#2",
+        "created_at": "2026-11-20", "idempotency_key": key,
     }
-    with pytest.raises(ValidationError, match="idempotency_key"):
-        Refund.model_validate(raw)
+    if ok:
+        assert Refund.model_validate(raw).idempotency_key == key
+    else:
+        with pytest.raises(ValidationError, match="idempotency_key"):
+            Refund.model_validate(raw)
+
+
+@pytest.mark.parametrize("qty, ok", [(None, True), (1, True), (3, True), (0, False), (-1, False)])
+def test_refund_qty_is_whole_units_or_none(qty, ok):
+    raw = {
+        "refund_id": "RF-0099", "order_id": "O-99001", "customer_id": "C-1001", "line_no": 1, "qty": qty,
+        "amount": "10.00", "reason": "damaged", "status": "issued", "actor": "agent",
+        "created_at": "2026-11-20", "idempotency_key": "seed-RF-0099",
+    }
+    if ok:
+        assert Refund.model_validate(raw).qty == qty
+    else:
+        with pytest.raises(ValidationError):
+            Refund.model_validate(raw)

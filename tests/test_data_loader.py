@@ -105,6 +105,23 @@ def test_double_refund_on_same_line_is_reported(broken_copy):
         load_all(d)
 
 
+def test_every_generated_refund_is_whole_units():
+    data = load_all()
+    for r in data.refunds:
+        line = data.orders[r.order_id].line(r.line_no)
+        assert r.qty is not None and r.qty * line.unit_price == r.amount
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"qty": 2}, "is not"),          # RF-0001 refunded 1 x $32.00, not 2
+    ({"qty": 5, "amount": 160.0}, "-unit line"),
+])
+def test_refund_qty_must_match_the_line(broken_copy, change, message):
+    d = broken_copy("refund_history.json", lambda rows: rows[0].update(**change))
+    with pytest.raises(MockDataError, match=message):
+        load_all(d)
+
+
 def test_invalid_record_names_file_record_and_field(broken_copy):
     d = broken_copy("products.json", lambda rows: rows[0].update(price=-5))
     with pytest.raises(MockDataError) as e:

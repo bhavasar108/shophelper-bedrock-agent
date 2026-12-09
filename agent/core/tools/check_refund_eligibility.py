@@ -11,7 +11,7 @@ Model-visible arguments: `order_id`, `line_no`, `reason` and optional `qty`. Eve
 
 The model never decides eligibility or the amount (SPEC US-02, section 6.4). This tool runs
 the Step 3 rules and, only when the refund may go ahead, returns a confirmation token signed
-over (customer, order, line, qty, amount, expiry, token_id). issue_refund (Step 7) refuses anything else.
+over (customer, order, line, qty, amount, reason, expiry, token_id). issue_refund (Step 7) refuses anything else.
 
 Partial refunds are counted in whole units ("Option B"). The model may say how many units
 (`qty`, default: every unit still refundable); code turns that into money as qty x unit_price.
@@ -172,7 +172,7 @@ def check_refund_eligibility(ctx: ToolContext, repo: Repo, signer: TokenSigner,
                          "confirmation_token": None, "expires_at": None}
 
     token, claims = signer.issue(customer_id=ctx.customer_id, order_id=oid, line_no=line_no,
-                                 qty=units, amount=amount)
+                                 qty=units, amount=amount, reason=refund_reason)
     items = f"{units} x {line.name}" if line.qty > 1 else line.name
     return result | {
         "eligible": True,

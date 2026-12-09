@@ -86,7 +86,7 @@ Format: **ID — As a … I want … so that …**, followed by Given/When/Then 
 **US-03 — Refund ≤ $200.** As a customer, I want a refund for an eligible item without waiting for a human.
 - Given eligibility passes and the amount is ≤ $200, when I confirm, then `issue_refund` runs (mocked), returns a refund ID, and the agent tells me the amount and that it takes 5–7 business days.
 - The agent **must** ask for an explicit "yes" before calling `issue_refund`. The Security Threat Check and the policy layer see the pending call first.
-- Calling `issue_refund` twice for the same order line is idempotent (it returns the same refund ID).
+- Calling `issue_refund` twice with the same confirmation token is idempotent (it returns the same refund ID).
 
 **US-04 — Refund > $200 → human.** As a customer with a large refund, I want my case to reach a person quickly.
 - Given an eligible refund of > $200, then the agent does **not** call `issue_refund`. It calls `escalate_to_human` with a summary, gives me a case ID and a target response time (1 business day).
@@ -205,7 +205,7 @@ All tools are plain Python functions in `agent/tools/`, wrapped by a thin adapte
 | Tool | Purpose | Model-visible args | Side effects | Risk |
 |------|---------|--------------------|-------------|------|
 | `lookup_order` | Get one order, or recent orders, for the signed-in customer | `order_id?: str` | none (read) | PII leak, if output is not masked |
-| `check_refund_eligibility` | Deterministic policy evaluation (BR-2, 3, 4, 5) | `order_id: str, line_no: int, reason: enum[damaged, wrong_item, not_as_described, changed_mind, not_received]` | none | — |
+| `check_refund_eligibility` | Deterministic policy evaluation (BR-2, 3, 4, 5) | `order_id: str, line_no: int, reason: enum[damaged, wrong_item, not_as_described, changed_mind, not_received], qty?: int` | none | — |
 | `issue_refund` | **Mocked.** Writes a refund record and an audit log line | `order_id, line_no, amount: decimal, confirmation_token: str` | writes `Refunds` table and audit log | **High**: money (simulated) |
 | `escalate_to_human` | Create a supervisor case | `reason: enum, summary: str (≤ 1,000 chars), amount?: decimal` | writes `Cases` table, notifies supervisors (SNS → email, mocked locally) | Low |
 | `search_policies` | Knowledge Base retrieval over the policy/FAQ markdown | `query: str` | none | Injection via KB content (low: we control the docs) |
@@ -227,10 +227,10 @@ All tools are plain Python functions in `agent/tools/`, wrapped by a thin adapte
   }
 }
 ```
-The `confirmation_token` is an HMAC over `(order_id, line_no, amount, customer_id, expiry)` that `check_refund_eligibility` issues. `issue_refund` rejects any token that is missing, expired or does not match. So the model cannot make up an amount or skip the eligibility step, even if every LLM-side guardrail fails. The other schemas are in `agent/tools/schemas.json` (stub).
+The `confirmation_token` is an HMAC over `(order_id, line_no, qty, amount, reason, customer_id, expiry, token_id)` that `check_refund_eligibility` issues. Refunds are counted in whole units: the model may pass `qty` to `check_refund_eligibility`, never a dollar amount, and code works out `qty × unit_price`. An amount that isn't whole units (goodwill) goes to `escalate_to_human`. `issue_refund` rejects any token that is missing, expired or does not match. So the model cannot make up an amount or skip the eligibility step, even if every LLM-side guardrail fails. The other schemas are in `agent/tools/schemas.json` (stub).
 
 ### 5.2 Tool-side enforcement (code, not prompts)
-`issue_refund` checks again: token valid · amount ≤ 200 · amount ≤ refundable balance · not a duplicate (idempotency key `order_id#line_no`) · daily store cap (BR-7). Each policy layer above it is **defence in depth**. This code check is the backstop that makes the system safe when a preview feature is not available.
+`issue_refund` checks again: token valid · amount ≤ 200 · amount ≤ refundable balance · not a duplicate (idempotency key = the token's `token_id`, so one token pays out once; BR-5 and BR-7 are checked again at write time with a conditional write) · daily store cap (BR-7). Each policy layer above it is **defence in depth**. This code check is the backstop that makes the system safe when a preview feature is not available.
 
 ---
 

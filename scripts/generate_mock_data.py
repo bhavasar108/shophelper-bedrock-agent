@@ -172,10 +172,15 @@ def make_refunds(orders):
 
     def add(oid, line_no, amount, reason, status, actor, days_ago):
         nonlocal k
+        # Refunds are whole units (Step 7, "Option B"): the generator only makes whole-unit refunds.
+        unit_price = next(l["unit_price"] for l in by_id[oid]["lines"] if l["line_no"] == line_no)
+        qty = round(amount / unit_price)
+        assert abs(qty * unit_price - amount) < 0.005, f"{oid}#{line_no}: {amount} is not whole units"
+        rid = f"RF-{k:04d}"
         refunds.append({
-            "refund_id": f"RF-{k:04d}", "order_id": oid, "customer_id": by_id[oid]["customer_id"],
-            "line_no": line_no, "amount": amount, "reason": reason, "status": status, "actor": actor,
-            "created_at": iso(TODAY - timedelta(days=days_ago)), "idempotency_key": f"{oid}#{line_no}",
+            "refund_id": rid, "order_id": oid, "customer_id": by_id[oid]["customer_id"],
+            "line_no": line_no, "qty": qty, "amount": amount, "reason": reason, "status": status, "actor": actor,
+            "created_at": iso(TODAY - timedelta(days=days_ago)), "idempotency_key": f"seed-{rid}",
             "fictional": True})
         k += 1
 

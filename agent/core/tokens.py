@@ -3,7 +3,7 @@
 check_refund_eligibility *issues* a token; issue_refund (Step 7) *verifies* it.
 The token is an HMAC-SHA256 signature over exactly what the rules approved:
 
-    (customer_id, order_id, line_no, qty, amount, expiry, token_id)
+    (customer_id, order_id, line_no, qty, amount, reason, expiry, token_id)
 
 So the model's job is to carry a ticket, not to decide anything. It can't:
 - make up an amount: changing "64.00" to "640.00" breaks the signature;
@@ -36,7 +36,7 @@ from enum import StrEnum
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
 
-from agent.core.models import CustomerId, OrderId, PositiveMoney
+from agent.core.models import CustomerId, OrderId, PositiveMoney, RefundReason
 
 SECRET_ENV = "REFUND_TOKEN_SECRET"
 MIN_SECRET_LENGTH = 32
@@ -73,6 +73,7 @@ class TokenClaims(BaseModel):
     line_no: int = Field(ge=1)
     qty: int = Field(ge=1)
     amount: PositiveMoney
+    reason: RefundReason  # BR-3 depends on it, so the refund record must keep the checked reason
     expires_at: AwareDatetime
     token_id: str = Field(pattern=r"^[A-Za-z0-9_-]{16}$")
 
@@ -97,6 +98,7 @@ def _payload(claims: TokenClaims) -> bytes:
         "ln": claims.line_no,
         "qty": claims.qty,
         "amt": _canonical_amount(claims.amount),
+        "rsn": claims.reason.value,
         "exp": int(claims.expires_at.timestamp()),
         "tid": claims.token_id,
     }
@@ -137,11 +139,12 @@ class TokenSigner:
     def _sign(self, payload: bytes) -> bytes:
         return hmac.new(self._key, _PREFIX.encode() + b"." + payload, hashlib.sha256).digest()
 
-    def issue(self, *, customer_id: str, order_id: str, line_no: int, qty: int, amount: Decimal) -> tuple[str, TokenClaims]:
+    def issue(self, *, customer_id: str, order_id: str, line_no: int, qty: int, amount: Decimal,
+              reason: RefundReason | str) -> tuple[str, TokenClaims]:
         # Drop microseconds: the token carries whole seconds, so expires_at matches it exactly.
         expires_at = (self.now() + self.ttl).astimezone(UTC).replace(microsecond=0)
         claims = TokenClaims(customer_id=customer_id, order_id=order_id, line_no=line_no, qty=qty,
-                             amount=amount, expires_at=expires_at, token_id=secrets.token_urlsafe(12))
+                             amount=amount, reason=reason, expires_at=expires_at, token_id=secrets.token_urlsafe(12))
         payload = _payload(claims)
         return f"{_PREFIX}.{_b64(payload)}.{_b64(self._sign(payload))}", claims
 
@@ -169,7 +172,7 @@ class TokenSigner:
         try:
             body = json.loads(payload, parse_float=Decimal)
             claims = TokenClaims(customer_id=body["cid"], order_id=body["oid"], line_no=body["ln"],
-                                 qty=body["qty"], amount=Decimal(body["amt"]),
+                                 qty=body["qty"], amount=Decimal(body["amt"]), reason=body["rsn"],
                                  expires_at=datetime.fromtimestamp(body["exp"], UTC),
                                  token_id=body["tid"])
         except (ValueError, KeyError, TypeError, ValidationError) as e:

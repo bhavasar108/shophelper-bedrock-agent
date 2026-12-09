@@ -10,9 +10,9 @@ from decimal import Decimal
 
 import pytest
 
-from agent.core.models import Case
+from agent.core.models import AuditEvent, Case, CaseStatus
 from agent.core.models import Refund
-from agent.core.repo import ConflictError, InMemoryRepo, Repo, RepoError
+from agent.core.repo import ConflictError, DailyCapError, InMemoryRepo, OverRefundError, Repo, RepoError
 
 D = Decimal
 TODAY = date(2026, 12, 5)  # the mock-data generator's "today"
@@ -118,13 +118,74 @@ def test_a_denied_refund_doesnt_block_a_new_request(repo):
     assert len(repo.list_refunds("O-10054")) == 2
 
 
-def test_the_existing_partial_refund_blocks_a_second_one_on_that_line(repo):
-    # RF-0011 already refunded one unit of O-10015 line 1. The idempotency key is
-    # order_id#line_no (SPEC 5.2), so a second refund on that line is refused even though
-    # BR-5 says $189 is still refundable. Step 7 has to decide how to handle this.
-    with pytest.raises(ConflictError, match="RF-0011"):
-        repo.add_refund(refund(refund_id="RF-9004", order_id="O-10015", customer_id="C-1017",
-                               amount="10.00"))
+def test_the_remaining_unit_after_a_partial_refund_can_be_refunded(repo):
+    # RF-0011 already refunded one unit of O-10015 line 1 (2 x $189.00). Since Step 7 the
+    # idempotency key is per request (the token_id), so the second unit can be refunded ...
+    repo.add_refund(refund(refund_id="RF-9004", order_id="O-10015", customer_id="C-1017", amount="189.00"))
+    # ... but not a cent more: BR-5 is checked again at write time.
+    with pytest.raises(OverRefundError):
+        repo.add_refund(Refund(**{**refund(refund_id="RF-9005", order_id="O-10015", customer_id="C-1017",
+                                           amount="0.01").model_dump(), "idempotency_key": "another-key"}))
+
+
+def test_over_refund_is_refused_at_write_time(repo):
+    with pytest.raises(OverRefundError):
+        repo.add_refund(refund(amount="64.01"))  # the lamp line is $64.00
+    assert repo.list_refunds("O-10034") == []
+
+
+def test_a_denied_refund_doesnt_use_up_the_line(repo):
+    repo.add_refund(refund(refund_id="RF-9006", amount="64.00", status="denied"))
+    repo.add_refund(Refund(**{**refund(refund_id="RF-9007").model_dump(), "idempotency_key": "key-9007"}))
+    assert len(repo.list_refunds("O-10034")) == 2
+
+
+def test_the_daily_cap_is_checked_at_write_time(repo):
+    cap = D("100.00")
+    repo.add_refund(refund(amount="64.00"), agent_daily_cap=cap)
+    with pytest.raises(DailyCapError):
+        repo.add_refund(refund(refund_id="RF-9008", order_id="O-10021", amount="38.00", line_no=2),
+                        agent_daily_cap=cap)
+    # A supervisor's refund doesn't count toward the agent's cap.
+    repo.add_refund(refund(refund_id="RF-9009", order_id="O-10021", amount="38.00", line_no=2,
+                           actor="supervisor:S-01"), agent_daily_cap=cap)
+
+
+def test_a_duplicate_carries_the_existing_refund(repo):
+    first = repo.add_refund(refund())
+    with pytest.raises(ConflictError) as e:
+        repo.add_refund(refund(refund_id="RF-9002"))
+    assert e.value.existing == first
+
+
+# ---- cases and audit (Step 7) ---------------------------------------------------------
+
+def test_decide_case_only_once(repo):
+    repo.add_case(case())
+    at = datetime(2026, 12, 5, 13, 0, tzinfo=timezone.utc)
+    decided = repo.decide_case("CASE-9001", status=CaseStatus.APPROVED, by="supervisor:S-01", at=at,
+                               reason="ok", refund_id="RF-9001")
+    assert decided.status is CaseStatus.APPROVED and decided.refund_id == "RF-9001"
+    assert repo.get_case("CASE-9001") == decided
+    with pytest.raises(ConflictError):
+        repo.decide_case("CASE-9001", status=CaseStatus.DENIED, by="supervisor:S-01", at=at)
+    with pytest.raises(RepoError):
+        repo.decide_case("CASE-0000", status=CaseStatus.DENIED, by="supervisor:S-01", at=at)
+    with pytest.raises(ValueError):
+        repo.decide_case("CASE-9001", status=CaseStatus.OPEN, by="supervisor:S-01", at=at)
+
+
+def test_writes_survive_export_and_import(repo):
+    repo.add_refund(refund())
+    repo.add_case(case())
+    repo.add_audit(AuditEvent(event_id="e1", ts=datetime(2026, 12, 5, tzinfo=timezone.utc), session_id="s",
+                              actor="agent", customer_id="C-1003", action="issue_refund", target="O-10034#1",
+                              decision="allow"))
+    again = InMemoryRepo.from_mock_data()
+    again.import_writes(repo.export_writes())
+    assert again.export_writes() == repo.export_writes()
+    assert [r.refund_id for r in again.list_refunds("O-10034")] == ["RF-9001"]
+    assert again.list_cases("C-1003")[0].case_id == "CASE-9001"
 
 
 @pytest.mark.parametrize("bad", [
