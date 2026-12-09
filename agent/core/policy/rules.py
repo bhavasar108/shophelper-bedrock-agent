@@ -233,8 +233,12 @@ def exceeds_daily_cap(amount: Decimal, refunds: Iterable[Refund], now: datetime)
     A refund that would bring today's total to exactly $1,000.00 is still allowed.
     Going over escalates: the customer may well be owed the money, but a human issues it.
     """
+    return daily_cap_decision(amount, agent_refunds_total(refunds, _utc_date(now)))
+
+
+def daily_cap_decision(amount: Decimal, today: Decimal) -> RuleDecision:
+    """BR-7 when today's agent total is already known (Repo.refunds_today_total gives it)."""
     _check_positive(amount)
-    today = agent_refunds_total(refunds, _utc_date(now))
     if today + amount > DAILY_AGENT_CAP:
         return RuleDecision(
             rule=RuleId.BR7_DAILY_CAP,

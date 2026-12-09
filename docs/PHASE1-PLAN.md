@@ -106,7 +106,7 @@ Commands are for **PowerShell on Windows 11**. Paths are relative to the repo ro
   - `get_order` takes the `customer_id` as well as the `order_id`, because the Orders table is keyed by both. That makes reading another customer's order impossible at the storage level (BR-6), on top of the Step 5 tool check.
   - `list_customer_refunds` was added for BR-4, matching the `customer-date-index` GSI.
   - `add_refund` refuses a second live refund on the same idempotency key. The check and the write happen under one lock, as a conditional `PutItem` would do; a 20-thread race test shows exactly one write wins.
-  - One gap was found. Because the idempotency key is `order_id#line_no`, a line can get only one refund. On `O-10015`, BR-5 says $189.00 is still refundable, but a second refund is refused. **Step 7 has to settle this**, for example with a key per refund request rather than per line.
+  - One gap was found. Because the idempotency key is `order_id#line_no`, a line can get only one refund. On `O-10015`, BR-5 says $189.00 is still refundable, but a second refund is refused. **Settled in Step 6 ("Option B")**: refunds are counted in whole units, and Step 7 uses the confirmation token's `token_id` as the idempotency key.
   - Result: 26 repo tests, 126 in total, 100% coverage of `repo.py`.
 
 ### Step 5: First tool, `lookup_order`, with ToolContext and PII masking
@@ -135,24 +135,45 @@ Commands are for **PowerShell on Windows 11**. Paths are relative to the repo ro
 
 ### Step 6: `check_refund_eligibility` and the confirmation token
 - **Learn:** how an **HMAC confirmation token** makes the model's job "carry a ticket", not "decide the amount". The model can't make up a refund the rules didn't approve.
-- **Build:** `agent/core/tools/check_refund_eligibility.py`. It calls the Step 3 rules and returns `{eligible, reason, refundable_amount, confirmation_token, expires_at}`. The token is an HMAC over `(order_id, line_no, amount, customer_id, expiry)`, signed with a local secret from `.env`.
-- **Try it:**
+- **Build:** `agent/core/tools/check_refund_eligibility.py`. It calls the Step 3 rules and returns `{eligible, reason, qty, refundable_amount, confirmation_token, expires_at}`. The model may pass an optional `qty` (how many units; the default is every unit still refundable), never a dollar amount. The token is an HMAC over `(order_id, line_no, qty, amount, customer_id, expiry, token_id)`, signed with a local secret from `.env`.
+- **Try it:** first put a random `REFUND_TOKEN_SECRET` in `.env` (the command is in `.env.example`) and load it with `. .\scripts\load-env.ps1`. `--now` pins the clock to the mock data's "today", so the 30-day window gives the same answers whenever you run it.
   ```powershell
-  python -m agent.cli tool check_refund_eligibility --as C-1003 --order O-10034 --line 1 --reason damaged
+  python -m agent.cli tool check_refund_eligibility --as C-1003 --order O-10034 --line 1 --reason damaged --now 2026-12-05T12:00Z
   ```
-  Try one eligible line, one final-sale line and one line outside the 30-day window.
+  ```powershell
+  python -m agent.cli tool check_refund_eligibility --as C-1010 --order O-10055 --line 1 --reason changed_mind --now 2026-12-05T12:00Z
+  ```
+  ```powershell
+  python -m agent.cli tool check_refund_eligibility --as C-1003 --order O-10027 --line 1 --reason damaged --now 2026-12-05T12:00Z
+  ```
+  These are an eligible line (a $64.00 token), a final-sale line and a line outside the 30-day window. Then try `O-10047` for C-1003 (a $649.00 sofa: eligible, but it needs approval, so there's no token), and the same command again with `--actor supervisor:S-01`.
+
+  Partial refunds: `O-10015` line 1 is 2 × $189.00, and one unit was refunded already. It was inside its window on 2026-09-20, so pin the clock there. `--qty 1` gets a $189.00 token; `--qty 2` is denied (only 1 left).
+  ```powershell
+  python -m agent.cli tool check_refund_eligibility --as C-1017 --order O-10015 --line 1 --reason damaged --qty 1 --now 2026-09-20T12:00Z
+  ```
 - **Tests:** one test per rule outcome; the token verifies; a tampered amount fails verification; an expired token fails.
 - **Done when:** the reasons are clear enough to read out to a customer.
+- **What happened when this step was built:**
+  - The token code is in `agent/core/tokens.py`, because Step 7's `issue_refund` verifies it. The format is `st1.<claims>.<HMAC-SHA256>`. The claims are readable base64 JSON: they aren't secret, only unforgeable. Amounts are written in one form (`64.00`), so `64` and `64.00` sign the same. A token lasts 15 minutes. `verify` checks the signature first, in constant time, then the expiry, then that the token is for exactly this customer, order, line and amount.
+  - The tool takes `(ctx, repo, signer, order_id, line_no, reason, qty=None)`. Only the last four come from the model. The signer's clock is the single "now" for the check, so the rules and the token expiry see the same moment, and tests pin it.
+  - With no `REFUND_TOKEN_SECRET` (or one under 32 characters), nothing is signed: the CLI stops with an error. It fails closed.
+  - Three outcomes: **eligible** (with a token), **eligible but needs approval** (BR-1, BR-4 or BR-7 escalate; no token, so the agent can only escalate), and **not eligible** (BR-2, BR-3 or BR-5 deny). For a supervisor, BR-1, BR-4 and BR-7 don't block, because those rules mean "a human may". The supervisor *is* that human, and BR-7's agent cap doesn't apply to them. Step 7 still requires a `case_id` above $200.
+  - `rules.py` gained `daily_cap_decision(amount, today_total)`, so the tool can use `Repo.refunds_today_total` instead of loading every refund. `exceeds_daily_cap` now calls it.
+  - Two order statuses needed their own answer, because "not delivered yet" would be wrong for them. A **lost** parcel (`O-10056`) goes to a human for a carrier claim (refund policy 6.1). A **cancelled** order (`O-10037`) is denied: there's nothing to return. Both are reported under BR-2.
+  - **Partial refunds ("Option B", decided 2026-12-08).** Refunds are counted in whole units. The model may pass `qty`; code works out `qty × unit_price`. Units still refundable are what BR-5 says is left on the line, divided by the unit price and rounded down. Asking for more units than are left is denied ("Only 1 of the 2 × … can still be refunded"). If less than one unit is left, for example after a goodwill refund that wasn't a whole unit, it goes to a human, even for a supervisor. Goodwill amounts ("$20 off for a scratch") always go through `escalate_to_human` (Step 7).
+  - Every token has a random 16-character `token_id`, so checking the same refund twice gives two different tokens. Step 7 uses `token_id` as the idempotency key: one token pays out once, and a fresh token for the remaining unit of `O-10015` still works. The token also signs `qty`.
+  - Result: 74 new tests (30 token, 44 tool and CLI), 254 in total, 100% coverage of `rules.py`, `tokens.py` and `agent/core/tools`.
 
 ### Step 7: `issue_refund` (mocked) and `escalate_to_human`
 - **Learn:** **defence in depth** in code (SPEC §5.2). This is the last line of defence, and it must hold even if every guardrail above it fails.
 - **Build:**
-  - `issue_refund`: checks the token, then amount ≤ $200 for the agent, amount ≤ refundable amount, idempotency key `order_id#line_no`, and the daily cap. Then it writes the refund and an audit line. **No money moves.**
+  - `issue_refund`: checks the token (the amount must equal the signed amount exactly), then amount ≤ $200 for the agent, the daily cap, and the idempotency key, which is the token's `token_id`, not `order_id#line_no`. BR-5 (amount ≤ what is left on the line) is checked again at write time, under the repo lock, as a DynamoDB conditional write would. Then it writes the refund, with its `qty`, and an audit line. **No money moves.**
   - `escalate_to_human`: writes a `Case`.
   - `ToolContext.actor` is `agent` or `supervisor`. A supervisor may go above $200 only with a `case_id`, which mirrors the Cedar rule in SPEC §10.3.
 - **Try it:** with the CLI:
   1. Refund a line below $200 using the token from Step 6.
-  2. Run the same command again. It must be rejected as a duplicate.
+  2. Run the same command again with the same token. It must be rejected as a duplicate. Then refund the last unit of `O-10015` with a fresh token: that one is allowed.
   3. Try $250 as the agent. It must be rejected, with a pointer to escalation.
   4. Escalate, then approve the $250 refund as a supervisor with the `case_id`.
 - **Tests:** every rejection path, plus the supervisor path.
