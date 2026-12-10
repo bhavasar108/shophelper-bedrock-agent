@@ -3,8 +3,11 @@
 Tools (Steps 5-8) talk only to the `Repo` protocol below. Storage can then change
 underneath them without touching tool code:
 
-    InMemoryRepo  (this step: built from mock-data/ via the Step 2 loader)
-    DynamoRepo    (Step 9: DynamoDB Local / AWS Emulator, then real DynamoDB in Phase 2)
+    InMemoryRepo  (Step 4: built from mock-data/ via the Step 2 loader)
+    DynamoRepo    (Step 9, agent/core/repo_dynamodb.py: moto, DynamoDB Local, AWS Emulator,
+                   then real DynamoDB in Phase 2)
+
+open_repo() at the bottom picks one from the REPO env var (memory | dynamodb).
 
 Each method maps to one DynamoDB access pattern from docs/SPEC.md section 8, so the
 in-memory version can't quietly do something DynamoDB couldn't:
@@ -39,6 +42,7 @@ Design choices worth noticing:
 
 from __future__ import annotations
 
+import os
 import threading
 from datetime import date, datetime
 from decimal import Decimal
@@ -267,3 +271,23 @@ class InMemoryRepo:
             self.add_refund(Refund.model_validate(r))
         for e in writes.get("audit", []):
             self.add_audit(AuditEvent.model_validate(e))
+
+
+# ---- choosing a repo (Step 9) -------------------------------------------------------------
+
+REPO_KINDS = ("memory", "dynamodb")
+
+
+def open_repo(kind: str | None = None) -> Repo:
+    """The repo named by `kind`, or by the REPO env var: memory (default) or dynamodb.
+
+    Nothing else in the code names a repo class, so swapping storage is a setting, not an edit.
+    """
+    kind = (kind or os.environ.get("REPO") or "memory").strip().lower()
+    if kind == "memory":
+        return InMemoryRepo.from_mock_data()
+    if kind == "dynamodb":
+        from agent.core.repo_dynamodb import DynamoRepo  # only memory mode works without boto3 set up
+
+        return DynamoRepo.from_env()
+    raise ValueError(f"REPO={kind!r}: use one of {', '.join(REPO_KINDS)}")

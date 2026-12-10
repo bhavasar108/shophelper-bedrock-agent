@@ -110,10 +110,22 @@ resource "aws_dynamodb_table" "cases" {
     name = "created_at"
     type = "S"
   }
+  attribute {
+    name = "customer_id"
+    type = "S"
+  }
 
   global_secondary_index {
     name            = "status-created-index"
     hash_key        = "status"
+    range_key       = "created_at"
+    projection_type = "ALL"
+  }
+
+  # Phase 1 Step 9: Repo.list_cases(customer_id) (escalate_to_human looks for an open case)
+  global_secondary_index {
+    name            = "customer-created-index"
+    hash_key        = "customer_id"
     range_key       = "created_at"
     projection_type = "ALL"
   }

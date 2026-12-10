@@ -416,8 +416,8 @@ DynamoDB, on-demand. Local mode uses the same schema in DynamoDB Local, seeded f
 | `Customers` | `customer_id` | — | name, email, phone, tier (standard/plus), created_at, address{city, state, postal_code} (no street in agent-visible projection), risk_flags[] | `email-index` |
 | `Orders` | `customer_id` | `order_id` | status (processing/shipped/delivered/returned/lost/cancelled), placed_at, delivered_at, carrier, tracking_number, lines[{line_no, sku, qty, unit_price, final_sale}], total, payment_last4, notes | `order_id-index` (PK `order_id`) |
 | `Products` | `sku` | — | name, category, price, final_sale, warranty_months | — |
-| `Refunds` | `order_id` | `refund_id` | line_no, amount, reason, status (issued/pending_approval/denied), actor (agent/supervisor:<id>), created_at, idempotency_key | `customer-date-index` (customer_id, created_at) |
-| `Cases` | `case_id` | — | customer_id, order_id, reason, amount, summary, status (open/approved/denied), assigned_to, flags[], created_at, decided_at, decision_reason | `status-created-index` |
+| `Refunds` | `order_id` | `refund_id` | line_no, amount, reason, status (issued/pending_approval/denied), actor (agent/supervisor:<id>), created_at, idempotency_key. Also holds helper items written in the same transaction as a refund: `LINE#<n>` (refunded so far, BR-5), `IDEM#<key>`/`LOCK` (idempotency) and `AGENT-DAY#<date>`/`TOTAL` (agent total for the day, BR-7) | `customer-date-index` (customer_id, created_at; sparse, so helper items aren't in it) |
+| `Cases` | `case_id` | — | customer_id, order_id, reason, amount, summary, status (open/approved/denied), assigned_to, flags[], created_at, decided_at, decision_reason | `status-created-index`, `customer-created-index` (customer_id, created_at) |
 | `AuditLog` | `yyyy-mm-dd` | `ts#event_id` | actor, action, target, decision, guardrail_layer, trace_id | — (TTL 90 days) |
 | `SpendLedger` *(fallback for Bedrock Gateway)* | `principal` (user:<id>/role:<name>) | `yyyy-mm-dd` | input_tokens, output_tokens, usd | — |
 

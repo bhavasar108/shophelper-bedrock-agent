@@ -19,6 +19,13 @@ for 2026-12-05). Tokens are signed with REFUND_TOKEN_SECRET: load .env first.
 The repo lives in memory, so the CLI saves what the tools write (refunds, cases, audit
 lines) in a git-ignored file, .local/cli-state.json, and loads it on the next command.
 That is how "run the same refund again" can see the first one. `state reset` clears it.
+
+Step 9: REPO=dynamodb (with AWS_ENDPOINT_URL_DYNAMODB) runs the same commands on DynamoDB
+Local instead. The data then lives in DynamoDB, so there is no state file: `state show` reads
+the tables and `state reset` recreates and reseeds them.
+
+    $env:REPO="dynamodb"; $env:AWS_ENDPOINT_URL_DYNAMODB="http://localhost:8000"
+    python -m agent.cli tool lookup_order --as C-1003
 """
 
 from __future__ import annotations
@@ -35,7 +42,7 @@ from pydantic import ValidationError
 
 from agent.core.context_stub import ContextStub
 from agent.core.ports import ToolContext
-from agent.core.repo import InMemoryRepo
+from agent.core.repo import InMemoryRepo, Repo, open_repo
 from agent.core.tokens import TokenSigner, utc_now
 from agent.core.tools.check_refund_eligibility import check_refund_eligibility
 from agent.core.tools.escalate_to_human import escalate_to_human
@@ -136,14 +143,17 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def load_repo(path: Path) -> InMemoryRepo:
-    repo = InMemoryRepo.from_mock_data()
-    if path.exists():
+def load_repo(path: Path) -> Repo:
+    """The repo REPO names. In memory, replay what earlier commands saved in the state file."""
+    repo = open_repo()
+    if isinstance(repo, InMemoryRepo) and path.exists():
         repo.import_writes(json.loads(path.read_text(encoding="utf-8")))
     return repo
 
 
-def save_repo(repo: InMemoryRepo, path: Path) -> None:
+def save_repo(repo: Repo, path: Path) -> None:
+    if not isinstance(repo, InMemoryRepo):
+        return  # DynamoDB keeps its own writes
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(repo.export_writes(), indent=2) + "\n", encoding="utf-8")
 
@@ -183,11 +193,19 @@ def main(argv: list[str] | None = None) -> int:
         return _context(args)
     args.state = args.state or _state_path()
     if args.command == "state":
-        if args.action == "reset":
+        try:
+            repo = load_repo(args.state)
+        except (ValueError, RuntimeError) as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 2
+        if args.action == "show":
+            _print(repo.export_writes())
+        elif isinstance(repo, InMemoryRepo):
             args.state.unlink(missing_ok=True)
             print("Cleared: the next command starts from the mock data again.")
         else:
-            _print(load_repo(args.state).export_writes())
+            counts = repo.reset()
+            print(f"Recreated the DynamoDB tables and reseeded them: {counts}")
         return 0
 
     try:

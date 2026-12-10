@@ -1,7 +1,15 @@
-"""Step 4: the Repo interface and InMemoryRepo.
+"""Steps 4 and 9: the Repo interface, InMemoryRepo and DynamoRepo.
 
-The tests only use the `Repo` protocol, through the `repo` fixture. In Step 9 that fixture
-is parametrized over InMemoryRepo and DynamoRepo, and these same tests run against both.
+The tests only use the `Repo` protocol, through the `repo` fixture. Since Step 9 that fixture
+is parametrized, so every test here runs against each implementation:
+
+    memory          InMemoryRepo
+    moto            DynamoRepo on moto's in-process fake (no Docker)
+    dynamodb-local  DynamoRepo on a real DynamoDB Local server (marked integration;
+                    skipped when it isn't running)
+
+One set of tests is the contract. A third implementation (the AWS Emulator in Step 10)
+only has to pass it.
 """
 
 import threading
@@ -18,10 +26,12 @@ D = Decimal
 TODAY = date(2026, 12, 5)  # the mock-data generator's "today"
 
 
-@pytest.fixture
-def repo() -> Repo:
+@pytest.fixture(params=["memory", "moto", pytest.param("dynamodb-local", marks=pytest.mark.integration)])
+def repo(request) -> Repo:
     # A fresh repo per test, so one test's writes never leak into another.
-    return InMemoryRepo.from_mock_data()
+    if request.param == "memory":
+        return InMemoryRepo.from_mock_data()
+    return request.getfixturevalue(f"{request.param.replace('-', '_')}_repo")
 
 
 def refund(refund_id="RF-9001", order_id="O-10034", customer_id="C-1003", line_no=1,
@@ -37,7 +47,7 @@ def case(case_id="CASE-9001", customer_id="C-1003", order_id="O-10047"):
                 created_at=datetime(2026, 12, 5, 12, 0, tzinfo=timezone.utc))
 
 
-def test_in_memory_repo_satisfies_the_protocol(repo):
+def test_repo_satisfies_the_protocol(repo):
     assert isinstance(repo, Repo)
 
 

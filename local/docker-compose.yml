@@ -16,16 +16,18 @@ services:
     image: python:3.12-slim
     depends_on: [dynamodb-local]
     working_dir: /work
+    # Step 9: the seed uses the repo's own table layout (agent/core/repo_dynamodb.py), so
+    # agent/ is mounted too, laid out as in the repo. Only these three folders: never .env.
     volumes:
+      - ../agent:/work/agent:ro
       - ../mock-data:/work/mock-data:ro
-      - ./seed:/work/seed:ro
+      - ./seed:/work/local/seed:ro
     environment:
       AWS_ENDPOINT_URL_DYNAMODB: ${AWS_ENDPOINT_URL_DYNAMODB:-http://dynamodb-local:8000}
-      AWS_ACCESS_KEY_ID: local
-      AWS_SECRET_ACCESS_KEY: local
       AWS_DEFAULT_REGION: us-east-1
       TABLE_PREFIX: shophelper-dev
-    command: ["sh", "-c", "pip install -q boto3 && python seed/seed.py"]
+      PYTHONDONTWRITEBYTECODE: "1"   # agent/ is read-only here
+    command: ["sh", "-c", "pip install -q --root-user-action=ignore boto3 'pydantic>=2.7' && python local/seed/seed.py"]
     restart: "no"
 
   ui:
@@ -41,7 +43,9 @@ services:
   aws-emulator:
     profiles: ["emulator"]
     # Image name/flags NOT confirmed here: take them from the AWS Emulator user guide and set in .env.
-    image: ${AWS_EMULATOR_IMAGE:?set AWS_EMULATOR_IMAGE in local/.env}
+    # Not ":?" (required): Compose checks that for every service, even ones whose profile is off,
+    # so it would block `up -d dynamodb-local seed`. This placeholder fails only if the profile runs.
+    image: ${AWS_EMULATOR_IMAGE:-set-aws-emulator-image-in-local-env}
     ports: ["${AWS_EMULATOR_PORT:-4567}:${AWS_EMULATOR_PORT:-4567}"]
 
   ollama:
