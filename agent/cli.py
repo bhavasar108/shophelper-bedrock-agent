@@ -1,9 +1,13 @@
-"""ShopHelper command line (Phase 1). Steps 5-7 add `tool` and `state`; later steps add `context` and `chat`.
+"""ShopHelper command line (Phase 1). Steps 5-8 add `tool`, `state` and `context`; Step 12 adds `chat`.
 
     python -m agent.cli tool lookup_order --as C-1003 --order O-10021
     python -m agent.cli tool check_refund_eligibility --as C-1003 --order O-10034 --line 1 --reason damaged
     python -m agent.cli tool issue_refund --as C-1003 --order O-10034 --line 1 --amount 64.00 --token st1...
     python -m agent.cli tool escalate_to_human --as C-1003 --reason refund_over_limit --summary "..." --order O-10047
+    python -m agent.cli tool search_policies --as C-1003 --q "can I return a final sale item"
+    python -m agent.cli context get refund_window
+    python -m agent.cli context search --q "final sale"
+    python -m agent.cli context glossary
     python -m agent.cli state show
     python -m agent.cli state reset
 
@@ -29,6 +33,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from agent.core.context_stub import ContextStub
 from agent.core.ports import ToolContext
 from agent.core.repo import InMemoryRepo
 from agent.core.tokens import TokenSigner, utc_now
@@ -36,6 +41,7 @@ from agent.core.tools.check_refund_eligibility import check_refund_eligibility
 from agent.core.tools.escalate_to_human import escalate_to_human
 from agent.core.tools.issue_refund import issue_refund
 from agent.core.tools.lookup_order import lookup_order
+from agent.core.tools.search_policies import PolicyIndex, search_policies
 
 # SHOPHELPER_CLI_STATE moves it (the tests point it at a temp folder).
 DEFAULT_STATE = Path(__file__).resolve().parents[1] / ".local" / "cli-state.json"
@@ -84,11 +90,17 @@ def _tool_escalate_to_human(ctx: ToolContext, repo, args: argparse.Namespace) ->
                              order_id=args.order, amount=args.amount)
 
 
+def _tool_search_policies(ctx: ToolContext, repo, args: argparse.Namespace) -> dict:
+    _need(args, "search_policies", "q")
+    return search_policies(ctx, PolicyIndex.load(), query=args.q)
+
+
 TOOLS = {
     "lookup_order": _tool_lookup_order,
     "check_refund_eligibility": _tool_check_refund_eligibility,
     "issue_refund": _tool_issue_refund,
     "escalate_to_human": _tool_escalate_to_human,
+    "search_policies": _tool_search_policies,
 }
 
 
@@ -108,9 +120,15 @@ def build_parser() -> argparse.ArgumentParser:
     tool.add_argument("--amount", help="issue_refund: the amount the token was issued for, e.g. 64.00")
     tool.add_argument("--token", help="issue_refund: the confirmation_token from check_refund_eligibility")
     tool.add_argument("--case", help="issue_refund as a supervisor: the case_id being approved")
+    tool.add_argument("--q", help="search_policies: the question to search the policy documents for")
     tool.add_argument("--summary", help="escalate_to_human: a short summary for the team")
     tool.add_argument("--now", help="pin the clock, for example 2026-12-05T12:00Z (default: real time)")
     tool.add_argument("--state", type=Path, default=None, help=argparse.SUPPRESS)
+
+    context = sub.add_parser("context", help="the AWS Context stub: what business terms mean")
+    context.add_argument("action", choices=["get", "search", "glossary"])
+    context.add_argument("name", nargs="?", help="get: the term, for example refund_window")
+    context.add_argument("--q", help="search: words to look for")
 
     state = sub.add_parser("state", help="show or clear what the tools have written so far")
     state.add_argument("action", choices=["show", "reset"])
@@ -135,8 +153,34 @@ def _print(obj) -> None:
     print(json.dumps(obj, indent=2, ensure_ascii=False))
 
 
+def _context(args: argparse.Namespace) -> int:
+    stub = ContextStub.load()
+    if args.action == "glossary":
+        sys.stdout.reconfigure(encoding="utf-8")
+        print(stub.glossary_for_prompt())
+        return 0
+    if args.action == "get":
+        if not args.name:
+            print("error: context get needs a term name, for example refund_window", file=sys.stderr)
+            return 2
+        term = stub.get_term(args.name)
+        if term is None:
+            print(f"error: no term {args.name!r}. Known terms: {', '.join(stub.terms)}", file=sys.stderr)
+            return 2
+        _print(term)
+        return 0
+    query = args.q or args.name
+    if not query:
+        print("error: context search needs --q", file=sys.stderr)
+        return 2
+    _print(stub.search_terms(query))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "context":
+        return _context(args)
     args.state = args.state or _state_path()
     if args.command == "state":
         if args.action == "reset":

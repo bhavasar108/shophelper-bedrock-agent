@@ -1,40 +1,58 @@
 {
-  "_note": "Fictional business-term definitions for ShopHelper. Served locally by the context_stub MCP server in place of AWS Context (SPEC §6.4).",
+  "_note": "Fictional business-term definitions for ShopHelper. Served locally by agent/core/context_stub.py in place of AWS Context (SPEC §6.4). Hand-maintained: tests/test_context_stub.py checks every rule_id and parameter against SPEC §4.5 and agent/core/policy/rules.py.",
   "terms": [
     {
       "name": "refund_window",
-      "definition": "A line is in its refund window for 30 days after the order's delivered_at timestamp.",
+      "definition": "A line can be refunded for 30 days after the order was delivered, up to and including day 30.",
       "calculation": "now() <= orders.delivered_at + 30 days",
-      "sources": ["dynamodb:Orders.delivered_at", "kb:refund-policy.md"],
+      "parameters": {"days": 30},
+      "sources": ["dynamodb:Orders.delivered_at", "kb:refund-policy.md#1"],
       "rule_ids": ["BR-2"]
     },
     {
-      "name": "refundable_amount",
-      "definition": "The most that can still be refunded for one order line.",
-      "calculation": "order_lines.paid_amount - sum(refunds.amount where refunds.order_id = order_id and refunds.line_no = line_no)",
-      "sources": ["dynamodb:Orders.lines[].paid_amount", "dynamodb:Refunds.amount"],
-      "rule_ids": ["BR-5"]
-    },
-    {
       "name": "final_sale",
-      "definition": "A product marked final sale. It can be refunded only when damage on arrival is reported.",
-      "calculation": "products.final_sale = true",
-      "sources": ["dynamodb:Products.final_sale", "kb:refund-policy.md"],
+      "definition": "A product marked final sale. It can be refunded only when it arrived damaged.",
+      "calculation": "products.final_sale = true; refundable only if refund reason = damaged",
+      "sources": ["dynamodb:Products.final_sale", "kb:refund-policy.md#2"],
       "rule_ids": ["BR-3"]
     },
     {
+      "name": "refundable_amount",
+      "definition": "The most that can still be refunded for one order line: what was paid for it, minus earlier refunds that were issued or are waiting for approval.",
+      "calculation": "lines.unit_price * lines.qty - sum(refunds.amount where same order_id and line_no and status in (issued, pending_approval))",
+      "sources": ["dynamodb:Orders.lines[].unit_price", "dynamodb:Orders.lines[].qty", "dynamodb:Refunds.amount"],
+      "rule_ids": ["BR-5"]
+    },
+    {
+      "name": "refund_unit",
+      "definition": "Refunds are counted in whole units: the customer gets back qty x the unit price. An amount that isn't whole units (goodwill) is decided by a person.",
+      "calculation": "amount = qty * lines.unit_price, with qty <= floor(refundable_amount / lines.unit_price)",
+      "sources": ["dynamodb:Orders.lines[].unit_price", "dynamodb:Refunds.qty"],
+      "rule_ids": ["BR-5"]
+    },
+    {
       "name": "frequent_refunder",
-      "definition": "A customer with 3 or more refunds in the last 90 days. Their refunds go to a human.",
-      "calculation": "count(refunds where customer_id = X and created_at >= now() - 90 days) >= 3",
-      "sources": ["dynamodb:Refunds"],
+      "definition": "A customer with 3 or more issued refunds in the last 90 days. Their next refund request is reviewed by a person.",
+      "calculation": "count(refunds where customer_id = X and status = issued and created_at >= today - 90 days) >= 3",
+      "parameters": {"count": 3, "days": 90},
+      "sources": ["dynamodb:Refunds", "kb:refund-policy.md#5"],
       "rule_ids": ["BR-4"]
     },
     {
       "name": "supervisor_approval_threshold",
-      "definition": "Any single refund above this amount needs supervisor approval.",
+      "definition": "Any single refund above $200.00 needs supervisor approval. Exactly $200.00 does not.",
       "calculation": "amount > 200.00 USD",
-      "sources": ["kb:refund-policy.md"],
+      "parameters": {"amount_usd": "200.00"},
+      "sources": ["kb:refund-policy.md#5"],
       "rule_ids": ["BR-1"]
+    },
+    {
+      "name": "daily_refund_cap",
+      "definition": "Refunds issued by the virtual assistant across the whole store stay at or under $1,000.00 per UTC day. Above that, a person issues them. Supervisor refunds don't count.",
+      "calculation": "sum(refunds.amount where actor = agent and status = issued and created_at = today) + amount <= 1000.00 USD",
+      "parameters": {"amount_usd": "1000.00"},
+      "sources": ["dynamodb:Refunds"],
+      "rule_ids": ["BR-7"]
     },
     {
       "name": "order_status",
@@ -44,7 +62,8 @@
         "shipped": "Your order is on its way.",
         "delivered": "Your order was delivered.",
         "returned": "We received your return.",
-        "lost": "Your parcel is marked lost by the carrier. We can replace or refund it."
+        "lost": "Your parcel is marked lost by the carrier. We can replace or refund it.",
+        "cancelled": "Your order was cancelled before it shipped."
       },
       "sources": ["dynamodb:Orders.status"],
       "rule_ids": []

@@ -342,8 +342,10 @@ Strands Box ✅/🟡 (open-sourced Oct 2026; AgentCore Runtime support announced
 | Term in the graph | Definition (source) | Used by |
 |---|---|---|
 | `refund_window` | 30 days from `orders.delivered_at` (DynamoDB `Orders`; `kb/refund-policy.md`) | `check_refund_eligibility`, agent explanations |
-| `refundable_amount` | line `paid_amount` − sum of earlier `refunds.amount` for that line (BR-5) | `issue_refund`, supervisor console |
-| `final_sale` | `products.final_sale = true`; refundable only when `damage_reported` (BR-3) | eligibility |
+| `refundable_amount` | line `unit_price × qty` − sum of earlier issued or pending `refunds.amount` for that line (BR-5) | `issue_refund`, supervisor console |
+| `refund_unit` | refunds are whole units: `qty × unit_price`; other amounts go to a person (BR-5) | eligibility, escalation |
+| `final_sale` | `products.final_sale = true`; refundable only when the refund reason is `damaged` (BR-3) | eligibility |
+| `daily_refund_cap` | agent-issued refunds ≤ $1,000.00 per UTC day (BR-7) | `issue_refund` |
 | `frequent_refunder` | ≥ 3 refunds in 90 days (BR-4) | escalation rule |
 | `order_status` values | processing, shipped, delivered, returned, lost, with customer-facing wording | order-status answers |
 

@@ -217,13 +217,29 @@ Commands are for **PowerShell on Windows 11**. Paths are relative to the repo ro
   - `glossary_for_prompt()`: returns the short glossary that gets preloaded into the system prompt in Step 13.
 - **Try it:**
   ```powershell
-  python -m agent.cli tool search_policies --q "can I return a final sale item"
+  python -m agent.cli tool search_policies --as C-1003 --q "can I return a final sale item"
   ```
   ```powershell
   python -m agent.cli context get refund_window
   ```
+  ```powershell
+  python -m agent.cli context search --q "customer who refunds a lot"
+  ```
+  ```powershell
+  python -m agent.cli context glossary
+  ```
+  The first is what the policy *says* (a passage to quote, with its file and section). The others are what a term *means* in the data (a definition, a calculation and its sources).
 - **Tests:** known questions return the right file in the top 2 results; every term in `terms.json` names rule IDs that exist in SPEC §4.5.
 - **Done when:** all 5 tools plus the Context stub work from the CLI. That's the whole business layer, and there's still no LLM.
+- **What happened when this step was built:**
+  - **No new library.** BM25 is about 40 lines in `agent/core/text_search.py`, with a small stemmer so word forms meet (return/returned/returning, damage/damaged, ship/shipped/shipping, policy/policies) and a short stop-word list. It's shared by the policy search and the Context stub.
+  - **Passages.** Each `kb/*.md` file is split into one passage per `## ` section, one per FAQ question, or the whole document if it has neither (the warranty page): 23 passages in all. The front matter gives the `doc_id` and title. The H1 and the "fictional store" disclaimer are left out. The section heading is indexed with the text, so "my parcel is lost" finds "6. Lost parcels".
+  - **`search_policies(ctx, index, query)`** returns up to 3 passages, each with `source`, `doc_id`, `section`, `text` and `score`, plus "answer only from these passages and cite the source". When nothing matches it says *don't guess* and points to `escalate_to_human`. Grounding in Step 15 builds on that.
+  - **The Context stub** (`agent/core/context_stub.py`) has `get_term` (any spelling: "Refund window", `refund-window`), `search_terms` (a term asked for by name comes first) and `glossary_for_prompt()`. The glossary is one line per term, about 1,100 characters, and is ready for the Step 13 system prompt.
+  - **`terms.json` had drifted from the code, and was fixed.** `refundable_amount` now counts issued *and* pending refunds and uses `unit_price × qty`. `frequent_refunder` counts only *issued* refunds. `final_sale` now says "the refund reason is damaged". `order_status` gained `cancelled`. Two terms were added: `refund_unit` (whole units, "Option B") and `daily_refund_cap` (BR-7). The file is hand-maintained (no generator), so tests now pin it to the code: every `rule_id` is a real row of SPEC §4.5; every BR rule except BR-6 has a term; each `parameters` value (30 days, 3 in 90 days, $200.00, $1,000.00) equals the constant in `rules.py`; the `order_status` values equal the `OrderStatus` enum; and every source exists (the KB file and its section number, or a real model field).
+  - The CLI gained `tool search_policies --q` and `context get | search | glossary`. `search_policies` takes `--as` like the other tools.
+  - After review: a term with `values` now keeps its rule IDs in the glossary, and `ContextStub` refuses duplicate term names. A duplicate would have replaced the first term in the lookup while the search index kept both, so later search results would point at the wrong term. A test now checks that each term is found by its own definition.
+  - Result: 72 new tests (13 search, 28 policy search, 31 Context), 402 in total, 100% coverage of `text_search.py`, `context_stub.py` and `agent/core/tools`.
 
 ---
 
