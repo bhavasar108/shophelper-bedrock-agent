@@ -1,7 +1,7 @@
 # ShopHelper local mode. See docs/SPEC.md section 14 and local/README.md.
 #   docker compose --env-file local/.env -f local/docker-compose.yml up -d            # data + UI + traces
 #   ... --profile model up -d       # + Ollama local model
-#   ... --profile emulator up -d    # + AWS Emulator (set AWS_EMULATOR_IMAGE in .env first)
+#   ... --profile emulator up -d --build aws-emulator   # + AWS Emulator (Step 10; see local/README.md)
 #   ... --profile localstack up -d  # optional comparison
 #   ... --profile agent up -d       # Phase 1: chat API + agent (agent/ not implemented yet)
 name: shophelper
@@ -42,11 +42,23 @@ services:
 
   aws-emulator:
     profiles: ["emulator"]
-    # Image name/flags NOT confirmed here: take them from the AWS Emulator user guide and set in .env.
-    # Not ":?" (required): Compose checks that for every service, even ones whose profile is off,
-    # so it would block `up -d dynamodb-local seed`. This placeholder fails only if the profile runs.
-    image: ${AWS_EMULATOR_IMAGE:-set-aws-emulator-image-in-local-env}
-    ports: ["${AWS_EMULATOR_PORT:-4567}:${AWS_EMULATOR_PORT:-4567}"]
+    # Step 10. AWS publishes no prebuilt image, so compose builds one from ./aws-emulator/Dockerfile
+    # (the user guide's own) and tags it AWS_EMULATOR_IMAGE. See local/README.md.
+    build: ./aws-emulator
+    image: ${AWS_EMULATOR_IMAGE:-aws-emulator}
+    command: ["-p", "${AWS_EMULATOR_PORT:-9297}"]
+    # HTTPS with the emulator's own CA. Published on 127.0.0.1 only, as the guide says: without it,
+    # Docker opens the emulator to the whole network.
+    ports: ["127.0.0.1:${AWS_EMULATOR_PORT:-9297}:${AWS_EMULATOR_PORT:-9297}"]
+    environment:
+      EMULATOR_TELEMETRY: "off"
+    # Each start writes new keys and its CA to <home>/<port>/ (emulator_credentials, ca.pem).
+    # The tests and the CLI read them from the host side of this mount.
+    volumes:
+      - ${AWS_EMULATOR_HOME:-~/.aws/emulator}:/home/emulator/.aws/emulator
+    # Over 2 GiB the container is killed (exit 137) and every table is lost: no swap, as the guide says.
+    mem_limit: 2g
+    memswap_limit: 2g
 
   ollama:
     profiles: ["model"]

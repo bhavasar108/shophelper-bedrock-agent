@@ -277,15 +277,34 @@ Commands are for **PowerShell on Windows 11**. Paths are relative to the repo ro
 ### Step 10: The same tests on AWS Emulator
 - **Learn:** what the new first-party **AWS Emulator** covers, and its limits: it keeps state in memory, returns 501 for unsupported operations, and doesn't enforce IAM (SPEC §14).
 - **Build:**
-  - Set `AWS_EMULATOR_IMAGE` in `local/.env` from the AWS Emulator user guide.
+  - Build the emulator image from the user guide's Dockerfile (`local/aws-emulator/Dockerfile`): AWS publishes no prebuilt image. `AWS_EMULATOR_IMAGE=aws-emulator` in `local/.env` names it.
   - Run the integration tests against it.
   - Record any operation that returns 501 (for example `TransactWriteItems`) in `local/README.md`, along with the fallback used.
 - **Try it:**
   ```powershell
-  docker compose --env-file local/.env -f local/docker-compose.yml --profile emulator up -d
+  New-Item -ItemType Directory -Force "$env:USERPROFILE\.aws\emulator"
   ```
-  Then point `AWS_ENDPOINT_URL_DYNAMODB` at the emulator, re-seed, and re-run the CLI commands.
+  ```powershell
+  docker compose --env-file local/.env -f local/docker-compose.yml --profile emulator up -d --build aws-emulator
+  ```
+  ```powershell
+  pytest -m integration -k emulator
+  ```
+  ```powershell
+  $env:AWS_ENDPOINT_URL_DYNAMODB="https://127.0.0.1:9297"; python local/seed/seed.py
+  ```
+  ```powershell
+  $env:REPO="dynamodb"; python -m agent.cli tool lookup_order --as C-1003 --order O-10021
+  ```
 - **Done when:** the integration suite is green on the emulator, or every gap is written down with its fallback. This also answers open question 8 in SPEC §18.
+- **What happened when this step was built:**
+  - **No prebuilt image.** The user guide (*Getting started with Docker*) has you build one: Amazon Linux 2023 minimal plus the emulator's Linux package (about 250 MB, from `downloads.aws.com`). That Dockerfile is `local/aws-emulator/Dockerfile`, and compose builds it under the `emulator` profile. The release tested was v1.0.1172 (10 Dec 2026). `rpm` warns `NOKEY`: the guide's Dockerfile doesn't import AWS's signing key, so the package's signature isn't checked.
+  - **It isn't DynamoDB Local with a new port.** It serves every service on one HTTPS endpoint, `https://127.0.0.1:9297`, with its own self-signed CA. It checks SigV4 signatures, so the dummy keys `local`/`local` get **403 `UnrecognizedClientException`**. Each start writes new keys and a new CA to `%USERPROFILE%\.aws\emulator\<port>\`, which compose mounts. `emulator_client()` in `repo_dynamodb.py` reads them for the endpoint's port, and `DynamoRepo.from_env()` uses it for any `https://` endpoint (`http://` is still DynamoDB Local). As before, keys and profiles from the shell are never used.
+  - **Compose:** the port is published on 127.0.0.1 only, as the guide says. The container has the guide's 2 GiB limit with no swap (the full suite uses about 250 MiB). The emulator's telemetry is on by default, and compose turns it off (`EMULATOR_TELEMETRY=off`). The `seed` container stays DynamoDB Local only. The emulator is seeded from the host.
+  - **Table status is realistic.** A new table is `CREATING`, and a deleted one stays `DELETING` for about 2 s; DynamoDB Local skips both. boto's table waiters poll every 20 s, so re-seeding seven existing tables took 2 min 25 s. `create_tables` now polls every second, and the re-seed takes 19 s (mostly the emulator's own `DELETING` time).
+  - **No gaps.** Every DynamoDB call the repo makes worked, and none returned 501: transactions with per-item `CancellationReasons` exactly as DynamoDB Local gives them, condition failures, GSI queries, batch writes, pagination and the waiters. `local/README.md` has the table. AWS doesn't publish a per-operation list for DynamoDB (its fidelity page gives per-release scores only), so the table comes from our tests and a direct check of each call. IAM isn't evaluated, so security tests stay on real AWS (Phase 2).
+  - **Tests:** the `repo` fixture and the parity test gain an `emulator` case (marked `integration`, skipped when nothing listens on `https://127.0.0.1:9297` or `SHOPHELPER_TEST_EMULATOR_URL`). It uses tables with a random prefix, deleted afterwards; DynamoDB Local and the emulator share that helper. Two unit tests in `test_repo_dynamodb.py` check that an `https://` endpoint signs with the emulator's keys and trusts its CA, not the shell's keys, and that a port with no running emulator is an error.
+  - Result: 34 new tests (31 repo-contract runs and 1 parity run on the emulator, plus 2 unit tests). 519 in total: 455 pass without Docker (about 20 s), and 64 `integration` tests skip until DynamoDB Local or the emulator is up. With both up, all 519 pass (about 4 min). On the emulator alone, the 32 integration tests pass in about 80 s, the 20-thread race included. By hand: the emulator seeded 25 customers, 60 orders, 21 products, 11 refunds and 28 counter items from the host, and `lookup_order` answered from it. Coverage: `repo_dynamodb.py` 99%.
 
 ---
 

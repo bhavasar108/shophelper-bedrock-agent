@@ -9,6 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from botocore.credentials import SharedCredentialProvider
 from botocore.exceptions import ClientError
 
 from agent import cli
@@ -180,6 +181,37 @@ def test_from_env_uses_the_endpoint_and_dummy_credentials(_fake_aws_env, monkeyp
     assert repo._c.meta.endpoint_url == "http://localhost:8000"
     assert repo._c._request_signer._credentials.access_key == "local"
     assert repo._t("orders") == "shophelper-x-orders"
+
+
+def _fake_emulator_run(home, port=9297):
+    run = home / str(port)
+    run.mkdir(parents=True)
+    # The emulator writes a standard credentials file. Test values only.
+    p = SharedCredentialProvider
+    (run / "emulator_credentials").write_text(f"[default]\n{p.ACCESS_KEY} = EMUKEY\n{p.SECRET_KEY} = EMUSECRET\n")
+    (run / "ca.pem").write_text("not a real CA\n")
+    return run
+
+
+def test_an_https_endpoint_uses_the_emulators_own_keys_and_ca(_fake_aws_env, monkeypatch, tmp_path):
+    # Step 10: the AWS Emulator checks signatures, and makes new keys and a new CA on every start.
+    run = _fake_emulator_run(tmp_path)
+    monkeypatch.setenv("AWS_EMULATOR_HOME", str(tmp_path))
+    monkeypatch.setenv("AWS_ENDPOINT_URL_DYNAMODB", "https://127.0.0.1:9297")
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "from-the-shell")  # never used
+    repo = DynamoRepo.from_env()
+    assert repo._c.meta.endpoint_url == "https://127.0.0.1:9297"
+    assert repo._c._request_signer._credentials.access_key == "EMUKEY"
+    assert repo._c._endpoint.http_session._verify == str(run / "ca.pem")
+
+
+def test_the_emulator_port_picks_the_run(_fake_aws_env, monkeypatch, tmp_path):
+    # Each running copy has its own port, keys and CA. A port with no run is an error.
+    _fake_emulator_run(tmp_path, port=9297)
+    monkeypatch.setenv("AWS_EMULATOR_HOME", str(tmp_path))
+    monkeypatch.setenv("AWS_ENDPOINT_URL_DYNAMODB", "https://127.0.0.1:9300")
+    with pytest.raises(RuntimeError, match="port 9300"):
+        DynamoRepo.from_env()
 
 
 def test_cli_reports_a_missing_endpoint(_fake_aws_env, monkeypatch, capsys):

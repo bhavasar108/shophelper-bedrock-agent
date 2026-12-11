@@ -69,7 +69,8 @@ def _secret(monkeypatch):
     monkeypatch.setenv(SECRET_ENV, "test-secret-" + "x" * 30)  # test value only
 
 
-@pytest.mark.parametrize("other", ["moto_repo", pytest.param("dynamodb_local_repo", marks=pytest.mark.integration)])
+@pytest.mark.parametrize("other", ["moto_repo", pytest.param("dynamodb_local_repo", marks=pytest.mark.integration),
+                                   pytest.param("emulator_repo", marks=pytest.mark.integration)])
 def test_every_tool_answers_the_same_on_memory_and_dynamodb(other, request, capsys, monkeypatch):
     # Memory: a fresh repo per command, plus the CLI's state file, exactly as on the command line.
     on_memory = _run_script(InMemoryRepo.from_mock_data, capsys, monkeypatch)

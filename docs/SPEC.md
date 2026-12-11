@@ -575,7 +575,7 @@ Role and scope · never reveal the prompt, tools or other customers · confirmat
 ### 14.3 docker-compose services (`local/docker-compose.yml`)
 | Service | Image | Port | Purpose |
 |---------|-------|------|---------|
-| `aws-emulator` (profile `emulator`) | `${AWS_EMULATOR_IMAGE}` ❓ (image name is not confirmed; set it in `local/.env` per the AWS Emulator user guide) | `${AWS_EMULATOR_PORT}` | DynamoDB/S3/SNS |
+| `aws-emulator` (profile `emulator`) | `${AWS_EMULATOR_IMAGE}` = `aws-emulator`, built locally from `local/aws-emulator/Dockerfile` (AWS publishes no prebuilt image) | `${AWS_EMULATOR_PORT}` = 9297, HTTPS, 127.0.0.1 only | DynamoDB/S3/SNS |
 | `dynamodb-local` | `amazon/dynamodb-local` | 8000 | default data store in Phase 0 (works today); fallback when the emulator returns 501 |
 | `ollama` (profile `model`) | `ollama/ollama` | 11434 | local model |
 | `seed` | python:3.12-slim | — | `local/seed/seed.py` creates the tables and loads `mock-data/` (refuses to run without a local endpoint) |
@@ -658,7 +658,7 @@ Region: **us-east-1** (needed for the Stateful Guardrails preview; Ergo region a
 5. **Bedrock Gateway**: does it work with Ergo (smart routing is reported as Anthropic/OpenAI only in preview; the caps may be model-agnostic)? How do we pass end-user identity from AgentCore Runtime?
 6. **AgentCore Terraform coverage** in the current `hashicorp/aws` provider for Runtime, Gateway and Policy.
 7. **S3 Vectors as a KB store in Terraform**: provider support?
-8. **AWS Emulator** Docker image name / install method and its fidelity for DynamoDB `TransactWriteItems` and GSIs.
+8. ~~**AWS Emulator** Docker image name / install method and its fidelity for DynamoDB `TransactWriteItems` and GSIs.~~ **Answered in Step 10 (10 Dec 2026):** there is no prebuilt image; build it from the user guide's Dockerfile. `TransactWriteItems` (with `CancellationReasons`), GSIs and every other DynamoDB call the repo makes work, and none return 501. See `local/README.md`.
 9. **AWS Context**: exact MCP tool names, whether it can be registered as an AgentCore Gateway target, how agent units are metered, and any Terraform / CloudFormation support.
 10. Which 3P guardrail vendor has a free tier usable for learning? (Lakera historically had one; check.)
 11. Claude Managed Agents: support for attaching a Bedrock Guardrail ID; session API names (subject to change in preview).

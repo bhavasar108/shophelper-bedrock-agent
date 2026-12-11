@@ -107,15 +107,45 @@ def _dynamodb_local_up() -> bool:
 
 @pytest.fixture
 def dynamodb_local_repo(mock_data, _dynamodb_local_up):
-    """A DynamoRepo on DynamoDB Local (docker compose ... up -d dynamodb-local), in tables
-    with a random prefix so tests never touch the shophelper-dev tables the CLI uses."""
+    """A DynamoRepo on DynamoDB Local (docker compose ... up -d dynamodb-local)."""
     url = dynamodb_local_url()
     if not _dynamodb_local_up:
         pytest.skip(f"DynamoDB Local is not running at {url} "
                     "(docker compose --env-file local/.env -f local/docker-compose.yml up -d dynamodb-local)")
-    from agent.core.repo_dynamodb import TABLES, DynamoRepo, create_tables, load_mock_data, local_client, table_name
+    from agent.core.repo_dynamodb import local_client
 
-    client = local_client(url)
+    yield from _repo_in_fresh_tables(local_client(url), mock_data)
+
+
+# ---- AWS Emulator (Step 10) -------------------------------------------------------------
+
+def emulator_url() -> str:
+    return os.environ.get("SHOPHELPER_TEST_EMULATOR_URL", "https://127.0.0.1:9297")
+
+
+@pytest.fixture(scope="session")
+def _emulator_up() -> bool:
+    return _reachable(emulator_url())
+
+
+@pytest.fixture
+def emulator_repo(mock_data, _emulator_up):
+    """A DynamoRepo on the AWS Emulator (docker compose ... --profile emulator up -d aws-emulator),
+    signed with the keys that run of the emulator wrote, over HTTPS with its CA."""
+    url = emulator_url()
+    if not _emulator_up:
+        pytest.skip(f"the AWS Emulator is not running at {url} "
+                    "(docker compose --env-file local/.env -f local/docker-compose.yml --profile emulator up -d aws-emulator)")
+    from agent.core.repo_dynamodb import emulator_client
+
+    yield from _repo_in_fresh_tables(emulator_client(url), mock_data)
+
+
+def _repo_in_fresh_tables(client, mock_data):
+    """Seed tables with a random prefix, so tests never touch the shophelper-dev tables the CLI
+    uses, and delete them afterwards."""
+    from agent.core.repo_dynamodb import TABLES, DynamoRepo, create_tables, load_mock_data, table_name
+
     prefix = f"shophelper-test-{uuid.uuid4().hex[:8]}"
     create_tables(client, prefix)
     try:

@@ -5,7 +5,8 @@ calls with DynamoDB requests. It runs against:
 
     moto            in-process fake, for unit tests (no Docker)
     DynamoDB Local  a real local server: docker compose ... up -d dynamodb-local seed
-    AWS Emulator    Step 10, the same code with another endpoint
+    AWS Emulator    Step 10: the same code, over HTTPS with the keys the emulator writes (see
+                    emulator_client); local/README.md lists what it does and doesn't cover
     real DynamoDB   Phase 2
 
 Tables (docs/SPEC.md section 8), each named "<prefix>-<name>", for example shophelper-dev-orders:
@@ -47,10 +48,13 @@ from collections import defaultdict
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from enum import Enum
+from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import boto3
 import botocore.session
+from botocore.credentials import SharedCredentialProvider
 from boto3.dynamodb.types import TypeDeserializer, TypeSerializer
 from botocore.exceptions import ClientError
 from pydantic import BaseModel
@@ -139,6 +143,12 @@ def table_name(prefix: str, short: str) -> str:
     return f"{prefix}-{short}"
 
 
+# boto's table waiters poll every 20 s. DynamoDB Local never needs a second poll, but the AWS
+# Emulator, like real DynamoDB, keeps a deleted table in DELETING for about 2 s (Step 10): at
+# 20 s a table, re-seeding seven tables took over two minutes.
+_POLL = {"Delay": 1, "MaxAttempts": 120}
+
+
 def create_tables(client, prefix: str = DEFAULT_PREFIX) -> None:
     """(Re)create every table, empty. Existing tables with these names are deleted first."""
     existing = set()
@@ -148,7 +158,7 @@ def create_tables(client, prefix: str = DEFAULT_PREFIX) -> None:
         name = table_name(prefix, short)
         if name in existing:
             client.delete_table(TableName=name)
-            client.get_waiter("table_not_exists").wait(TableName=name)
+            client.get_waiter("table_not_exists").wait(TableName=name, WaiterConfig=_POLL)
         attrs = dict.fromkeys(keys)
         for _, h, r in gsis:
             attrs[h] = None
@@ -170,7 +180,7 @@ def create_tables(client, prefix: str = DEFAULT_PREFIX) -> None:
             ]
         client.create_table(**kwargs)
     for short in TABLES:
-        client.get_waiter("table_exists").wait(TableName=table_name(prefix, short))
+        client.get_waiter("table_exists").wait(TableName=table_name(prefix, short), WaiterConfig=_POLL)
 
 
 def _batch_put(client, table: str, items: list[dict[str, Any]]) -> None:
@@ -216,6 +226,31 @@ def local_client(endpoint: str, region: str = "us-east-1"):
     return boto3.Session(botocore_session=session).client("dynamodb", endpoint_url=endpoint, region_name=region)
 
 
+def emulator_home() -> Path:
+    """Where the AWS Emulator writes each run's files: <home>/<port>/emulator_credentials, ca.pem."""
+    return Path(os.environ.get("AWS_EMULATOR_HOME") or Path.home() / ".aws" / "emulator")
+
+
+def emulator_client(endpoint: str, region: str = "us-east-1"):
+    """A DynamoDB client for the AWS Emulator (Step 10).
+
+    Unlike DynamoDB Local, the emulator checks SigV4 signatures and speaks HTTPS with its own CA.
+    Every start makes new keys and a new CA, written to <emulator_home>/<port>/. So the keys
+    and CA are read from there, for the port in the endpoint, rather than taken from the shell:
+    as with local_client, no real AWS profile or key can ever be picked up.
+    """
+    port = urlparse(endpoint).port
+    run = emulator_home() / str(port)
+    # botocore's own reader for a credentials file, pointed at this one file only.
+    keys = SharedCredentialProvider(creds_filename=str(run / "emulator_credentials"), profile_name="default").load()
+    if keys is None:
+        raise RuntimeError(f"no AWS Emulator keys in {run}: is the emulator running on port {port}?")
+    session = botocore.session.Session()
+    session.set_credentials(keys.access_key, keys.secret_key)
+    return boto3.Session(botocore_session=session).client(
+        "dynamodb", endpoint_url=endpoint, region_name=region, verify=str(run / "ca.pem"))
+
+
 def _reasons(error: ClientError) -> list[str]:
     """Why a TransactWriteItems was cancelled: one code per item, in order ("None" = that item was fine)."""
     reasons = error.response.get("CancellationReasons")
@@ -241,15 +276,17 @@ class DynamoRepo:
         """Connect to the endpoint in AWS_ENDPOINT_URL_DYNAMODB (DynamoDB Local or the AWS Emulator).
 
         Phase 1 is local only, so no endpoint is an error rather than a quiet fall-through to
-        real AWS. The credentials are dummies for the same reason: a local server accepts any,
-        and real AWS would reject them.
+        real AWS. The credentials are never the shell's for the same reason: dummies for DynamoDB
+        Local, which accepts any, or the AWS Emulator's own keys. Real AWS rejects both.
         """
         endpoint = os.environ.get("AWS_ENDPOINT_URL_DYNAMODB")
         if not endpoint:
             raise RuntimeError("REPO=dynamodb needs AWS_ENDPOINT_URL_DYNAMODB, for example "
                                "http://localhost:8000 (DynamoDB Local). Phase 1 never uses real AWS.")
-        client = local_client(endpoint, os.environ.get("AWS_REGION", "us-east-1"))
-        return cls(client, os.environ.get("TABLE_PREFIX", DEFAULT_PREFIX))
+        region = os.environ.get("AWS_REGION", "us-east-1")
+        # https:// is the AWS Emulator (its own keys and CA); http:// is DynamoDB Local (any keys).
+        make = emulator_client if endpoint.startswith("https://") else local_client
+        return cls(make(endpoint, region), os.environ.get("TABLE_PREFIX", DEFAULT_PREFIX))
 
     def _t(self, short: str) -> str:
         return table_name(self._prefix, short)

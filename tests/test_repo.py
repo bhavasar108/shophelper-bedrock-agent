@@ -7,9 +7,9 @@ is parametrized, so every test here runs against each implementation:
     moto            DynamoRepo on moto's in-process fake (no Docker)
     dynamodb-local  DynamoRepo on a real DynamoDB Local server (marked integration;
                     skipped when it isn't running)
+    emulator        DynamoRepo on the AWS Emulator (Step 10; integration, skipped likewise)
 
-One set of tests is the contract. A third implementation (the AWS Emulator in Step 10)
-only has to pass it.
+One set of tests is the contract. The AWS Emulator, added in Step 10, only had to pass it.
 """
 
 import threading
@@ -26,7 +26,8 @@ D = Decimal
 TODAY = date(2026, 12, 5)  # the mock-data generator's "today"
 
 
-@pytest.fixture(params=["memory", "moto", pytest.param("dynamodb-local", marks=pytest.mark.integration)])
+@pytest.fixture(params=["memory", "moto", pytest.param("dynamodb-local", marks=pytest.mark.integration),
+                        pytest.param("emulator", marks=pytest.mark.integration)])
 def repo(request) -> Repo:
     # A fresh repo per test, so one test's writes never leak into another.
     if request.param == "memory":
